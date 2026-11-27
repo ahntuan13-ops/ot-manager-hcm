@@ -1166,8 +1166,10 @@
   </div>
 
   <div class="card">
-    <div class="card-title" style="margin-bottom:8px">Phần 1: HCM-EC<i style="font-weight:400;font-size:11px;color:var(--text3)"> / Part 1: HCM-EC</i></div>
-    <div class="tbl-wrap">
+    <div class="card-title" style="margin-bottom:8px;display:flex;align-items:center;gap:10px;flex-wrap:wrap">Phần 1: HCM-EC<i style="font-weight:400;font-size:11px;color:var(--text3)"> / Part 1: HCM-EC</i>
+      <span style="margin-left:auto;display:inline-flex;gap:6px"><button class="btn" id="apViewBtn_table" onclick="apSetView('table')">▤ Dạng bảng</button><button class="btn" id="apViewBtn_tree" onclick="apSetView('tree')">⛶ Sơ đồ dọc</button></span></div>
+    <div id="actionPlanTreeEC" style="display:none"></div>
+    <div class="tbl-wrap" id="actionPlanTableWrapEC">
       <table id="actionPlanTableEC">
         <thead>
           <tr>

@@ -190,14 +190,12 @@ function apRowHtml(i, mk, o) {
   return `<tr class="${rej ? 'row-rejected' : ''}"><td style="text-align:center;color:var(--text2)">${i}</td><td>${o.pmCell}</td><td>${o.projCell}</td>
     <td style="font-size:12px;line-height:1.6">${o.otCell}</td><td>${o.staffCell}</td><td>${planCellHtml(o.pg, o.pp, mk, mp, o.legacy)}</td><td>${approvalBoxHtml(o.pg, o.pp, mp, mk)}</td><td>${noteTa}</td></tr>`;
 }
-function apBuildPmTable(group, tbodyId, mk) {
-  const tbody = document.getElementById(tbodyId); if (!tbody) return;
+function apCollectRows(group, mk) {
   const edit = isManager(), rows = [];
-  let n = 0;
   // 1) NV chưa gán dự án (như trước): chờ PM xác nhận
   const curM = currentProjectMap(), unKey = group + '::' + UNASSIGNED_PROJ;
   if (PROJECTS_DB[group] && PROJECTS_DB[group][UNASSIGNED_PROJ] && Object.keys(curM).some(c => curM[c] === unKey) && projectEmployeesForMonth(group, UNASSIGNED_PROJ, mk).length) {
-    rows.push(apRowHtml(++n, mk, { pg: group, pp: UNASSIGNED_PROJ, pmCell: '<span style="color:#B8730F;font-weight:700">⚠️ Chờ xác nhận</span>', projCell: projNameCellHtml(group, UNASSIGNED_PROJ, mk), otCell: apOtLines([{ g: group, p: UNASSIGNED_PROJ, dLabel: '' }], mk), staffCell: staffCellHtml(group, UNASSIGNED_PROJ, mk) }));
+    rows.push({ team: 'UN', o: { pg: group, pp: UNASSIGNED_PROJ, pmCell: '<span style="color:#B8730F;font-weight:700">⚠️ Chờ xác nhận</span>', projCell: projNameCellHtml(group, UNASSIGNED_PROJ, mk), otCell: apOtLines([{ g: group, p: UNASSIGNED_PROJ, dLabel: '' }], mk), staffCell: staffCellHtml(group, UNASSIGNED_PROJ, mk) } });
   }
   // 2) Mỗi PM 1 dòng (CS trước, rồi Project Base)
   const ord = e => { const t = pmTeamsOf(e); return t[0] === 'CS' ? 0 : t[0] === 'PB' ? 1 : 2; };
@@ -214,13 +212,61 @@ function apBuildPmTable(group, tbodyId, mk) {
     const projCell0 = projs.length ? projs.map(x => `<div style="margin-bottom:6px;display:flex;align-items:center;gap:6px;flex-wrap:wrap"><span style="font-weight:600">${apEsc(x.p)}</span>${x.dLabel !== 'E+M' ? `<span class="pm-tag" style="background:#8a8f98;color:#fff;margin-left:0">${x.dLabel}</span>` : ''}${edit ? `<button class="btn" style="padding:1px 6px;font-size:10.5px" onclick="renameProjectPrompt('${apJs(x.g)}','${apJs(x.p)}')" title="Đổi tên dự án">Đổi tên</button><button class="btn btn-danger" style="padding:1px 6px;font-size:10.5px" onclick="deleteProjectConfirm('${apJs(x.g)}','${apJs(x.p)}')" title="Xoá dự án">Xoá</button>` : ''}</div>`).join('') : '<span style="font-size:12px;color:var(--text3)">Chưa gán dự án</span>';
     const addBtn = edit ? `<button class="btn" style="padding:3px 10px;font-size:12px;margin-top:2px" onclick="catAssignDialog('${apJs(e.code)}')" title="Gán thêm dự án cho PM này">＋ Gán dự án</button>` : '';
     const projCell = projCell0 + addBtn;
-    rows.push(apRowHtml(++n, mk, { pg: group, pp: key, pmCell, projCell, otCell: projs.length ? apOtLines(projs, mk) : '<span style="color:var(--text3)">—</span>', staffCell: apStaffCellPm(e.code, projs, mk), legacy }));
+    rows.push({ team: (pmTeamsOf(e)[0] || 'NONE'), o: { pg: group, pp: key, pmCell, projCell, otCell: projs.length ? apOtLines(projs, mk) : '<span style="color:var(--text3)">—</span>', staffCell: apStaffCellPm(e.code, projs, mk), legacy } });
   });
   // 3) Dự án chưa có PM: giữ hàng riêng từng dự án (như bản cũ) để không mất dữ liệu
   projectsInGroup(group).filter(p => p !== UNASSIGNED_PROJ && !p.startsWith('__') && !inPm.has(pmProjKey(group, p))).sort().forEach(proj => {
-    rows.push(apRowHtml(++n, mk, { pg: group, pp: proj, pmCell: '<span style="font-size:12px;color:var(--text3)">Chưa có PM</span>' + (edit ? `<div style="margin-top:4px"><button class="btn" style="padding:3px 10px;font-size:12px" onclick="catAssignDialog('','${apJs(pmProjKey(group, proj))}')" title="Gán PM cho dự án này">＋ Gán PM</button></div>` : ''), projCell: projNameCellHtml(group, proj, mk), otCell: apOtLines([{ g: group, p: proj, dLabel: '' }], mk), staffCell: staffCellHtml(group, proj, mk) }));
+    rows.push({ team: 'NOPM', o: { pg: group, pp: proj, pmCell: '<span style="font-size:12px;color:var(--text3)">Chưa có PM</span>' + (edit ? `<div style="margin-top:4px"><button class="btn" style="padding:3px 10px;font-size:12px" onclick="catAssignDialog('','${apJs(pmProjKey(group, proj))}')" title="Gán PM cho dự án này">＋ Gán PM</button></div>` : ''), projCell: projNameCellHtml(group, proj, mk), otCell: apOtLines([{ g: group, p: proj, dLabel: '' }], mk), staffCell: staffCellHtml(group, proj, mk) } });
   });
+  return rows;
+}
+function apBuildPmTable(group, tbodyId, mk) {
+  const tbody = document.getElementById(tbodyId); if (!tbody) return;
+  const rows = apCollectRows(group, mk).map((r, i) => apRowHtml(i + 1, mk, r.o));
   tbody.innerHTML = rows.join('') || `<tr><td colspan="8" style="text-align:center;padding:20px;color:var(--text2)">Chưa có dự án / PM. Bấm "+ Thêm dự án" hoặc vào Nhân lực → PM.</td></tr>`;
+}
+
+// ── Dạng SƠ ĐỒ DỌC: TVE → nhánh CS / Project Base → từng PM → khối nội dung xếp dọc (cùng chức năng như bảng) ──
+let AP_VIEW = 'table';
+try { AP_VIEW = localStorage.getItem('ap_view') === 'tree' ? 'tree' : 'table'; } catch (e) {}
+function apSetView(v) { AP_VIEW = v === 'tree' ? 'tree' : 'table'; try { localStorage.setItem('ap_view', AP_VIEW); } catch (e) {} renderActionPlan(); }
+function apCardHtml(mk, o) {
+  const mp = getMonthPlan(o.pg, o.pp, mk), rej = (mp.approvedBy || '').startsWith('REJECTED|');
+  const note = `<textarea rows="4" style="width:100%;min-height:90px;line-height:1.5;border:1px solid var(--border2);border-radius:6px;padding:6px 8px;font-family:inherit;font-size:13px;resize:vertical" placeholder="Ghi chú..." onchange="saveProjectField('${apJs(o.pg)}','${apJs(o.pp)}','note',this.value,'${mk}')">${apEsc(mp.note || '')}</textarea>`;
+  const sec = (t, h) => `<div class="aptree-sec"><div class="aptree-lbl">${t}</div>${h}</div>`;
+  return `<div class="aptree-card ${rej ? 'row-rejected' : ''}">
+    <div class="aptree-pm">${o.pmCell}</div>
+    ${sec('Project Name', o.projCell)}
+    ${sec('Project OT Summary', `<div style="font-size:12px;line-height:1.6">${o.otCell}</div>`)}
+    <div class="aptree-two">${sec('Kế hoạch nhân sự', o.staffCell)}${sec('Duyệt bởi ECM / HODs', approvalBoxHtml(o.pg, o.pp, mp, mk))}</div>
+    ${sec('Lý do / Kế hoạch', planCellHtml(o.pg, o.pp, mk, mp, o.legacy))}
+    ${sec('Ghi chú', note)}
+  </div>`;
+}
+function apBuildPmTree(group, hostId, mk) {
+  const host = document.getElementById(hostId); if (!host) return;
+  const rows = apCollectRows(group, mk);
+  const BR = [['CS', 'CS', 'var(--accent)'], ['PB', 'Project Base', '#7B5EA7'], ['NONE', 'PM chưa phân nhóm', '#8a8f98'], ['NOPM', 'Dự án chưa có PM', '#8a8f98'], ['UN', 'Chờ xác nhận', '#B8730F']];
+  const cols = BR.map(([k, label, c]) => {
+    const list = rows.filter(r => r.team === k); if (!list.length) return '';
+    return `<div class="aptree-col" style="--c:${c}"><div class="aptree-stem"></div>
+      <div class="aptree-node aptree-branch"><b>${label}</b><span>${list.length} ${k === 'NOPM' || k === 'UN' ? 'dự án' : 'PM'}</span></div>
+      <div class="aptree-kids">${list.map(r => `<div class="aptree-kid"><div class="aptree-stem2"></div>${apCardHtml(mk, r.o)}</div>`).join('')}</div></div>`;
+  }).join('');
+  host.innerHTML = `<div class="aptree">
+    <div class="aptree-node aptree-root"><div class="aptree-rootmark">TVE</div><div><b>Taikisha Vietnam Engineering</b><span>Action Plan OT · ${group}${mk ? ' · ' + fmtMK(mk) : ''}</span></div></div>
+    <div class="aptree-rail"></div>
+    <div class="aptree-cols">${cols || '<div style="padding:20px;color:var(--text2)">Chưa có dự án / PM. Bấm "+ Thêm dự án" hoặc vào Nhân lực → PM.</div>'}</div>
+  </div>`;
+}
+// Bật/tắt giữa bảng và sơ đồ (chỉ phần HCM-EC)
+function apApplyView(mk) {
+  const tree = document.getElementById('actionPlanTreeEC'), tbl = document.getElementById('actionPlanTableWrapEC');
+  if (!tree || !tbl) return;
+  const t = AP_VIEW === 'tree';
+  tbl.style.display = t ? 'none' : ''; tree.style.display = t ? '' : 'none';
+  ['table', 'tree'].forEach(v => { const b = document.getElementById('apViewBtn_' + v); if (b) { b.style.background = v === AP_VIEW ? 'var(--accent)' : ''; b.style.color = v === AP_VIEW ? '#fff' : ''; } });
+  if (t) apBuildPmTree('HCM-EC', 'actionPlanTreeEC', mk);
 }
 
 // ── Popup nhân sự theo dự án của 1 PM (chia cột đều, phóng to được) ──
