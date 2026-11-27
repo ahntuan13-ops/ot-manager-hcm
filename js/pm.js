@@ -226,47 +226,37 @@ function apBuildPmTable(group, tbodyId, mk) {
   tbody.innerHTML = rows.join('') || `<tr><td colspan="8" style="text-align:center;padding:20px;color:var(--text2)">Chưa có dự án / PM. Bấm "+ Thêm dự án" hoặc vào Nhân lực → PM.</td></tr>`;
 }
 
-// ── Dạng SƠ ĐỒ DỌC: TVE → nhánh CS / Project Base → từng PM → khối nội dung xếp dọc (cùng chức năng như bảng) ──
-let AP_VIEW = 'table';
-try { AP_VIEW = localStorage.getItem('ap_view') === 'tree' ? 'tree' : 'table'; } catch (e) {}
-function apSetView(v) { AP_VIEW = v === 'tree' ? 'tree' : 'table'; try { localStorage.setItem('ap_view', AP_VIEW); } catch (e) {} renderActionPlan(); }
-function apCardHtml(mk, o) {
-  const mp = getMonthPlan(o.pg, o.pp, mk), rej = (mp.approvedBy || '').startsWith('REJECTED|');
-  const note = `<textarea rows="4" style="width:100%;min-height:90px;line-height:1.5;border:1px solid var(--border2);border-radius:6px;padding:6px 8px;font-family:inherit;font-size:13px;resize:vertical" placeholder="Ghi chú..." onchange="saveProjectField('${apJs(o.pg)}','${apJs(o.pp)}','note',this.value,'${mk}')">${apEsc(mp.note || '')}</textarea>`;
-  const sec = (t, h) => `<div class="aptree-sec"><div class="aptree-lbl">${t}</div>${h}</div>`;
-  return `<div class="aptree-card ${rej ? 'row-rejected' : ''}">
-    <div class="aptree-pm">${o.pmCell}</div>
-    ${sec('Project Name', o.projCell)}
-    ${sec('Project OT Summary', `<div style="font-size:12px;line-height:1.6">${o.otCell}</div>`)}
-    <div class="aptree-two">${sec('Kế hoạch nhân sự', o.staffCell)}${sec('Duyệt bởi ECM / HODs', approvalBoxHtml(o.pg, o.pp, mp, mk))}</div>
-    ${sec('Lý do / Kế hoạch', planCellHtml(o.pg, o.pp, mk, mp, o.legacy))}
-    ${sec('Ghi chú', note)}
-  </div>`;
-}
-function apBuildPmTree(group, hostId, mk) {
+// ── SƠ ĐỒ (mind map): TVE → CS / Project Base → PM → dự án + số NV. Vẽ lại mỗi lần Action Plan render,
+// nên tự cập nhật khi đổi nhân lực, thêm/xoá/đổi tên dự án, gán/bỏ PM (Danh mục) hoặc đổi tháng xem.
+function apBuildMindMap(group, hostId, mk) {
   const host = document.getElementById(hostId); if (!host) return;
-  const rows = apCollectRows(group, mk);
-  const BR = [['CS', 'CS', 'var(--accent)'], ['PB', 'Project Base', '#7B5EA7'], ['NONE', 'PM chưa phân nhóm', '#8a8f98'], ['NOPM', 'Dự án chưa có PM', '#8a8f98'], ['UN', 'Chờ xác nhận', '#B8730F']];
-  const cols = BR.map(([k, label, c]) => {
-    const list = rows.filter(r => r.team === k); if (!list.length) return '';
-    return `<div class="aptree-col" style="--c:${c}"><div class="aptree-stem"></div>
-      <div class="aptree-node aptree-branch"><b>${label}</b><span>${list.length} ${k === 'NOPM' || k === 'UN' ? 'dự án' : 'PM'}</span></div>
-      <div class="aptree-kids">${list.map(r => `<div class="aptree-kid"><div class="aptree-stem2"></div>${apCardHtml(mk, r.o)}</div>`).join('')}</div></div>`;
-  }).join('');
-  host.innerHTML = `<div class="aptree">
-    <div class="aptree-node aptree-root"><div class="aptree-rootmark">TVE</div><div><b>Taikisha Vietnam Engineering</b><span>Action Plan OT · ${group}${mk ? ' · ' + fmtMK(mk) : ''}</span></div></div>
-    <div class="aptree-rail"></div>
-    <div class="aptree-cols">${cols || '<div style="padding:20px;color:var(--text2)">Chưa có dự án / PM. Bấm "+ Thêm dự án" hoặc vào Nhân lực → PM.</div>'}</div>
-  </div>`;
-}
-// Bật/tắt giữa bảng và sơ đồ (chỉ phần HCM-EC)
-function apApplyView(mk) {
-  const tree = document.getElementById('actionPlanTreeEC'), tbl = document.getElementById('actionPlanTableWrapEC');
-  if (!tree || !tbl) return;
-  const t = AP_VIEW === 'tree';
-  tbl.style.display = t ? 'none' : ''; tree.style.display = t ? '' : 'none';
-  ['table', 'tree'].forEach(v => { const b = document.getElementById('apViewBtn_' + v); if (b) { b.style.background = v === AP_VIEW ? 'var(--accent)' : ''; b.style.color = v === AP_VIEW ? '#fff' : ''; } });
-  if (t) apBuildPmTree('HCM-EC', 'actionPlanTreeEC', mk);
+  const ord = { CS: 0, PB: 1 }, groups = { CS: [], PB: [], NONE: [] }, inPm = new Set();
+  pmList().filter(e => e.status !== 'left').sort((a, b) => a.name.localeCompare(b.name, 'vi')).forEach(e => {
+    const byProj = new Map();
+    apPmProjects(e.code).filter(x => x.g === group).forEach(x => {
+      inPm.add(x.k);
+      const o = byProj.get(x.p) || { p: x.p, g: x.g, tags: [] }; if (x.dLabel && x.dLabel !== 'E+M') o.tags.push(x.dLabel); byProj.set(x.p, o);
+    });
+    const projs = [...byProj.values()].map(o => ({ name: projShort(o.p) + (o.tags.length ? ' (' + o.tags.join(', ') + ')' : ''), n: projectEmployeesForMonth(o.g, o.p, mk).length }));
+    const t = pmTeamsOf(e)[0], k = (t === 'CS' || t === 'PB') ? t : 'NONE';
+    groups[k].push({ name: e.name, projs });
+  });
+  const noPm = projectsInGroup(group).filter(p => p !== UNASSIGNED_PROJ && !p.startsWith('__') && !inPm.has(pmProjKey(group, p))).sort()
+    .map(p => ({ name: projShort(p), n: projectEmployeesForMonth(group, p, mk).length }));
+  const unN = (PROJECTS_DB[group] && PROJECTS_DB[group][UNASSIGNED_PROJ]) ? projectEmployeesForMonth(group, UNASSIGNED_PROJ, mk).length : 0;
+  const branches = [
+    { label: 'CS', c: '#1F6FD1', bg: 'rgba(31,111,209,.10)', pms: groups.CS },
+    { label: 'Project Base', c: '#7B5EA7', bg: 'rgba(123,94,167,.10)', pms: groups.PB },
+    { label: 'PM chưa phân nhóm', c: '#8a8f98', bg: 'rgba(138,143,152,.10)', pms: groups.NONE },
+    { label: 'Chưa có PM', c: '#B8730F', bg: 'rgba(184,115,15,.10)', pms: [...(noPm.length ? [{ name: 'Dự án chưa có PM', projs: noPm }] : []), ...(unN ? [{ name: 'NV chờ xác nhận', projs: [{ name: UNASSIGNED_PROJ, n: unN }] }] : [])] }
+  ].filter(b => b.pms.length);
+  const sum = l => l.reduce((s, m) => s + m.projs.reduce((a, x) => a + x.n, 0), 0), cnt = l => l.reduce((s, m) => s + m.projs.length, 0);
+  const col = b => `<li class="mm-li"><div class="mm-grp" style="background:${b.c}">${apEsc(b.label)}<small>${b.pms.length} PM · ${cnt(b.pms)} dự án · ${sum(b.pms)} NV</small></div><div class="mm-vl"></div>
+    <ul class="mm-ul">${b.pms.map(m => `<li class="mm-li" style="--c:${b.c};--bg:${b.bg}"><div class="mm-pm"><b>${apEsc(m.name)}</b><span>${m.projs.length} dự án · ${m.projs.reduce((a, x) => a + x.n, 0)} NV</span></div>${m.projs.length ? '<div class="mm-vl"></div>' : ''}
+      <div class="mm-pj">${m.projs.map(x => `<div class="mm-chip"><span>${apEsc(x.name)}</span><em>${x.n} NV</em></div>`).join('')}</div></li>`).join('')}</ul></li>`;
+  host.innerHTML = branches.length
+    ? `<div class="mm-t"><div class="mm-root"><b>TVE</b><span>Taikisha Vietnam Engineering · ${mk ? fmtMK(mk) : ''}</span></div><ul class="mm-ul mm-top">${branches.map(col).join('')}</ul></div>`
+    : '<div style="padding:16px;color:var(--text2)">Chưa có PM / dự án. Vào Danh mục để thêm.</div>';
 }
 
 // ── Popup nhân sự theo dự án của 1 PM (chia cột đều, phóng to được) ──

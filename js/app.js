@@ -1,7 +1,7 @@
 // ============================================================
 //  PHIÊN BẢN APP — chỉ cần đổi số này mỗi lần update (vd: '2026.2', '2026.3'...)
 // ============================================================
-const APP_VERSION = '2026.158';
+const APP_VERSION = '2026.159';
 // Cloud (Firebase) — cloud.js đăng ký hàm đẩy; các hàm save* gọi cloudTouch() để tự lưu.
 function cloudTouch() { if (window.CLOUD_ON && typeof window.cloudPush === 'function') window.cloudPush(); }
 
@@ -5312,7 +5312,7 @@ function renderActionPlan() {
   if (lbl) lbl.textContent = mk ? `Số liệu OT tháng: ${fmtMK(mk)}` : 'Chưa có dữ liệu OT (chấm công hàng ngày) để tính OT thường/OT đêm.';
   try { autoAssignUnassigned(); } catch(e) {}
   buildActionPlanTable('HCM-EC', 'actionPlanTBodyEC', mk);
-  try { if (typeof apApplyView === 'function') apApplyView(mk); } catch (e) { console.warn(e); }
+  try { if (typeof apBuildMindMap === 'function') apBuildMindMap('HCM-EC', 'actionPlanMindMap', mk); } catch (e) { console.warn(e); }
   buildActionPlanTableSED('actionPlanTBodyED', mk);
   const syncNote = document.getElementById('actionPlanSyncNote');
   if (syncNote) {
