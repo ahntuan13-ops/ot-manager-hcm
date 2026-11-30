@@ -1,7 +1,7 @@
 // ============================================================
 //  PHIÊN BẢN APP — chỉ cần đổi số này mỗi lần update (vd: '2026.2', '2026.3'...)
 // ============================================================
-const APP_VERSION = '2026.162';
+const APP_VERSION = '2026.163';
 // Cloud (Firebase) — cloud.js đăng ký hàm đẩy; các hàm save* gọi cloudTouch() để tự lưu.
 function cloudTouch() { if (window.CLOUD_ON && typeof window.cloudPush === 'function') window.cloudPush(); }
 
@@ -413,7 +413,7 @@ Chart.register({
 // ============================================================
 //  CONFIG & STATE
 // ============================================================
-const DEPT_COLORS = ['#2D6CDF','#5E7A4F','#7B5EA7','#B14B3F','#3E7C8C','#A07A3E','#6B7280','#9C5B8E'];
+const DEPT_COLORS = ['#2D6CDF','#17a673','#7B5EA7','#e0455a','#0e9bb8','#f59e0b','#6B7DB3','#d6559b'];
 
 // Lightweight plugin: draws "Xh" or "X%" on bars (vertical or horizontal).
 // Enable per-chart via options.plugins.barValueLabels = { suffix: 'h' }
@@ -479,6 +479,51 @@ const barValueLabelsPlugin = {
   }
 };
 Chart.register(barValueLabelsPlugin);
+
+// ── Màu gradient cho cột / vòng tròn: chỉ đổi lúc vẽ, không đụng cấu hình biểu đồ (legend, nhãn số giữ nguyên) ──
+(function () {
+  const VIV = { '7a9468': '#17a673', '5e7a4f': '#17a673', '6b4fa0': '#7b5ea7', 'e8a33d': '#f59e0b', 'c0392b': '#e0455a', 'b14b3f': '#e0455a', '3e7c8c': '#0e9bb8', '1f9d55': '#17a673', '9c5b8e': '#d6559b', 'a07a3e': '#f59e0b' };
+  const parse = c => {
+    if (typeof c !== 'string') return null; c = c.trim();
+    { const mm = /^#([0-9a-f]{6})([0-9a-f]{2})?$/i.exec(c); if (mm && VIV[mm[1].toLowerCase()]) c = VIV[mm[1].toLowerCase()] + (mm[2] || ''); }
+    let m = /^#([0-9a-f]{6})([0-9a-f]{2})?$/i.exec(c); if (m) return [parseInt(m[1].slice(0, 2), 16), parseInt(m[1].slice(2, 4), 16), parseInt(m[1].slice(4, 6), 16), m[2] ? parseInt(m[2], 16) / 255 : 1];
+    m = /^#([0-9a-f])([0-9a-f])([0-9a-f])$/i.exec(c); if (m) return [parseInt(m[1] + m[1], 16), parseInt(m[2] + m[2], 16), parseInt(m[3] + m[3], 16), 1];
+    m = /^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*(?:,\s*([\d.]+)\s*)?\)$/i.exec(c); if (m) return [+m[1], +m[2], +m[3], m[4] === undefined ? 1 : +m[4]];
+    return null;
+  };
+  const rgba = (r, g, b, a) => `rgba(${r},${g},${b},${a})`;
+  const lighten = (c, t) => [Math.round(c[0] + (255 - c[0]) * t), Math.round(c[1] + (255 - c[1]) * t), Math.round(c[2] + (255 - c[2]) * t), c[3]];
+  const apply = (el, grad) => { el.$gradOrig = el.options; el.options = Object.assign({}, el.options, { backgroundColor: grad }); };
+  Chart.register({
+    id: 'gradientFill',
+    beforeDatasetDraw(chart, args) {
+      try {
+        const meta = args.meta, type = meta.type, ctx = chart.ctx;
+        if (type !== 'bar' && type !== 'doughnut' && type !== 'pie') return;
+        meta.data.forEach(el => {
+          const c = parse(el.options && el.options.backgroundColor); if (!c || c[3] < 0.05) return;
+          const top = lighten(c, 0.38);
+          let g;
+          if (type === 'bar') {
+            const p = el.getProps(['x', 'y', 'base'], true);
+            if (chart.options.indexAxis === 'y') { g = ctx.createLinearGradient(p.base, 0, p.x, 0); g.addColorStop(0, rgba(c[0], c[1], c[2], c[3])); g.addColorStop(1, rgba(top[0], top[1], top[2], top[3])); }
+            else { g = ctx.createLinearGradient(0, p.base, 0, p.y); g.addColorStop(0, rgba(c[0], c[1], c[2], c[3])); g.addColorStop(1, rgba(top[0], top[1], top[2], top[3])); }
+          } else {
+            const p = el.getProps(['x', 'y', 'innerRadius', 'outerRadius'], true);
+            if (!(p.outerRadius > 0)) return;
+            g = ctx.createRadialGradient(p.x, p.y, p.innerRadius, p.x, p.y, p.outerRadius);
+            g.addColorStop(0, rgba(top[0], top[1], top[2], top[3])); g.addColorStop(1, rgba(c[0], c[1], c[2], c[3]));
+          }
+          apply(el, g);
+        });
+      } catch (e) {}
+    },
+    afterDatasetDraw(chart, args) {
+      args.meta.data.forEach(el => { if (el.$gradOrig) { el.options = el.$gradOrig; el.$gradOrig = null; } });
+    }
+  });
+})();
+
 
 // ── Tên hiển thị: phòng "HCM-EC" nay gọi là "S-PROJECT" ──
 // Mã nội bộ vẫn là 'HCM-EC' (giữ nguyên dữ liệu đã lưu/đồng bộ, file Excel cũ); chỉ ĐỔI CHỮ HIỂN THỊ:
@@ -2991,7 +3036,7 @@ function renderCompareWeek() {
   }
 
   killChart('cPeriodDept');
-  const WEEK_COLORS = ['#2D6CDF','#7B5EA7','#5E7A4F','#B14B3F','#3E7C8C','#9C5B8E'];
+  const WEEK_COLORS = ['#2D6CDF','#7B5EA7','#17a673','#e0455a','#0e9bb8','#d6559b'];
   const deptDatasets = periods.map((p,pi) => ({
     label: weekLabels[pi],
     data: deptWeekMatrix[pi],
