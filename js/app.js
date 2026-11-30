@@ -1,7 +1,7 @@
 // ============================================================
 //  PHIÊN BẢN APP — chỉ cần đổi số này mỗi lần update (vd: '2026.2', '2026.3'...)
 // ============================================================
-const APP_VERSION = '2026.160';
+const APP_VERSION = '2026.161';
 // Cloud (Firebase) — cloud.js đăng ký hàm đẩy; các hàm save* gọi cloudTouch() để tự lưu.
 function cloudTouch() { if (window.CLOUD_ON && typeof window.cloudPush === 'function') window.cloudPush(); }
 
@@ -260,7 +260,13 @@ function syncTopNav() {
   const nm = document.getElementById('tnName'), rl = document.getElementById('tnRole');
   const clean = rb.replace(/^[^\wÀ-ỹ]+/, '').trim();
   if (nm) nm.textContent = admin ? 'Admin' : (clean || 'User'); if (rl) rl.textContent = admin ? 'Quản trị' : '';
-  const st = document.getElementById('tnSite'); if (st) { st.textContent = sb && sb.textContent ? sb.textContent : ''; st.style.display = st.textContent ? '' : 'none'; }
+  const st = document.getElementById('tnSite');
+  if (st) {
+    const lbl = (window.SITE_LABEL && window.SITE_LABEL[window.SITE]) || '';
+    const canSwitch = !!(sb && sb.querySelector('a')) || !!(window.CLOUD_USER && (window.CLOUD_USER.sites || []).length > 1);
+    st.innerHTML = lbl ? '📍 ' + lbl : ''; st.style.display = lbl ? '' : 'none';
+    const sw = document.getElementById('tnSwitchSite'); if (sw) sw.style.display = canSwitch ? '' : 'none';
+  }
   const ax = document.getElementById('auxToggleTxt'), tx = document.getElementById('tnAuxTxt'); if (ax && tx) tx.textContent = ax.textContent;
   const sy = document.querySelector('.tn-sync'), ss = document.getElementById('syncStatusText'); if (sy && ss) sy.textContent = '🔄 ' + ss.textContent;
 }

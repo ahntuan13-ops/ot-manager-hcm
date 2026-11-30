@@ -1033,3 +1033,25 @@ body.prog-solo .topnav{display:none!important}
 .main-panel{padding:8px 28px 40px}
 .card,.dash-card,.kpi-card{border-radius:20px}
 @media(max-width:900px){.topnav{margin:8px 10px 0;gap:8px;padding:8px 10px}.tn-un{display:none}.top-header{padding:14px 14px 6px}.main-panel{padding:8px 14px 30px}}
+
+/* ═══ GIAO DIỆN MÀU SẮC: thẻ số liệu gradient + thẻ biểu đồ viền màu ═══ */
+.metrics .mc{position:relative;overflow:hidden;border:0;border-radius:20px;padding:16px 18px;color:#fff;background:linear-gradient(135deg,#2D6CDF,#5B8DEF);box-shadow:0 10px 24px rgba(40,60,120,.18)}
+.metrics .mc::after{content:"";position:absolute;right:-28px;top:-28px;width:104px;height:104px;border-radius:50%;background:rgba(255,255,255,.16);pointer-events:none}
+.metrics .mc:nth-child(4n+2){background:linear-gradient(135deg,#17a673,#4fd1a5)}
+.metrics .mc:nth-child(4n+3){background:linear-gradient(135deg,#7B5EA7,#a78bd6)}
+.metrics .mc:nth-child(4n+4){background:linear-gradient(135deg,#0e9bb8,#4cc9e0)}
+.metrics .mc.green{background:linear-gradient(135deg,#17a673,#4fd1a5)}
+.metrics .mc.amber{background:linear-gradient(135deg,#f59e0b,#fbc45a)}
+.metrics .mc.red{background:linear-gradient(135deg,#e0455a,#ff7a8c)}
+.metrics .mc .ml,.metrics .mc .ms,.metrics .mc.red .ml,.metrics .mc.amber .ml{color:rgba(255,255,255,.88)}
+.metrics .mc .mv,.metrics .mc.red .mv,.metrics .mc.amber .mv,.metrics .mc.green .mv{color:#fff;font-size:30px;font-weight:800}
+.metrics .mc .mic,.metrics .mc.red .mic,.metrics .mc.amber .mic{background:rgba(255,255,255,.22);color:#fff;border-radius:10px}
+.metrics .mc .ml i,.metrics .mc .ms i{color:rgba(255,255,255,.75)!important}
+.card{border-radius:20px;box-shadow:0 2px 14px rgba(40,60,120,.08)}
+.card.ac-top{overflow:hidden}
+.card.ac-top::before{display:block!important;height:5px!important}
+.card.ac-blue::before{background:linear-gradient(90deg,#2D6CDF,#5B8DEF)!important}
+.card.ac-green::before{background:linear-gradient(90deg,#17a673,#4fd1a5)!important}
+.card.ac-amber::before{background:linear-gradient(90deg,#f59e0b,#fbc45a)!important}
+.card.ac-red::before{background:linear-gradient(90deg,#e0455a,#ff7a8c)!important}
+.card.ac-purple::before{background:linear-gradient(90deg,#7B5EA7,#a78bd6)!important}
