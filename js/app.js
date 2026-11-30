@@ -1,7 +1,7 @@
 // ============================================================
 //  PHIÊN BẢN APP — chỉ cần đổi số này mỗi lần update (vd: '2026.2', '2026.3'...)
 // ============================================================
-const APP_VERSION = '2026.163';
+const APP_VERSION = '2026.164';
 // Cloud (Firebase) — cloud.js đăng ký hàm đẩy; các hàm save* gọi cloudTouch() để tự lưu.
 function cloudTouch() { if (window.CLOUD_ON && typeof window.cloudPush === 'function') window.cloudPush(); }
 
@@ -288,6 +288,7 @@ function syncTopNav() {
 (() => {
   const el = document.getElementById('appVersionBadge');
   if (el) el.textContent = 'v' + APP_VERSION;
+  const lg = document.getElementById('tnLogo'); if (lg) lg.title = 'TVE - MD · v' + APP_VERSION;
 })();
 
 // ============================================================
@@ -499,6 +500,17 @@ Chart.register(barValueLabelsPlugin);
     beforeDatasetDraw(chart, args) {
       try {
         const meta = args.meta, type = meta.type, ctx = chart.ctx;
+        if (type === 'line') {
+          // Biểu đồ đường: tô vùng gradient mờ dưới đường khi chỉ có 1–2 đường (nhiều đường chồng nhau thì giữ nguyên để không rối)
+          const nLine = chart.data.datasets.filter((d, i) => (d.type || chart.config.type) === 'line' && chart.isDatasetVisible(i)).length;
+          const ds = chart.data.datasets[args.index], c = parse(ds && ds.borderColor), ca = chart.chartArea;
+          if (!c || nLine > 2 || ds.fill || !ca || meta.hidden) return;
+          const pts = meta.data.filter(e => e && !isNaN(e.x) && !isNaN(e.y)); if (pts.length < 2) return;
+          const yMin = Math.min.apply(null, pts.map(e => e.y));
+          const g = ctx.createLinearGradient(0, yMin, 0, ca.bottom); g.addColorStop(0, rgba(c[0], c[1], c[2], 0.28)); g.addColorStop(1, rgba(c[0], c[1], c[2], 0));
+          ctx.save(); ctx.beginPath(); ctx.moveTo(pts[0].x, ca.bottom); pts.forEach(e => ctx.lineTo(e.x, e.y)); ctx.lineTo(pts[pts.length - 1].x, ca.bottom); ctx.closePath(); ctx.fillStyle = g; ctx.fill(); ctx.restore();
+          return;
+        }
         if (type !== 'bar' && type !== 'doughnut' && type !== 'pie') return;
         meta.data.forEach(el => {
           const c = parse(el.options && el.options.backgroundColor); if (!c || c[3] < 0.05) return;
