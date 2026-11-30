@@ -1,7 +1,7 @@
 // ============================================================
 //  PHIÊN BẢN APP — chỉ cần đổi số này mỗi lần update (vd: '2026.2', '2026.3'...)
 // ============================================================
-const APP_VERSION = '2026.164';
+const APP_VERSION = '2026.165';
 // Cloud (Firebase) — cloud.js đăng ký hàm đẩy; các hàm save* gọi cloudTouch() để tự lưu.
 function cloudTouch() { if (window.CLOUD_ON && typeof window.cloudPush === 'function') window.cloudPush(); }
 
@@ -334,11 +334,31 @@ Chart.register({
     const barIdx  = realDatasets.filter(({d}) => (d.type||chart.config.type)==='bar');
     const fontSize = realDatasets.length > 3 ? 9 : 10;
 
+    // ── CỘT CHỒNG (stacked, dọc): không in số lên đầu từng lớp (chồng chữ lên nhau). Chỉ in số BÊN TRONG lớp nào đủ cao,
+    //    và in TỔNG ở đầu mỗi cột. ──
+    const stackedV = chart.options.indexAxis !== 'y' && !!(chart.options.scales && chart.options.scales.y && chart.options.scales.y.stacked) && barIdx.length > 1;
+    if (stackedV && !skipBars) {
+      const nCat = chart.data.labels ? chart.data.labels.length : 0;
+      ctx.save(); ctx.textAlign = 'center';
+      for (let i = 0; i < nCat; i++) {
+        let tot = 0, topY = null, cx = null;
+        barIdx.forEach(({ d, i: di }) => {
+          const meta = chart.getDatasetMeta(di); if (meta.hidden || !meta.data[i]) return;
+          const raw = d.data[i]; const v = raw && typeof raw === 'object' ? raw.y : raw; if (v === null || v === undefined || isNaN(v) || v === 0) return;
+          const el = meta.data[i], p = el.getProps(['x', 'y', 'base'], true); tot += v; cx = p.x; topY = topY === null ? Math.min(p.y, p.base) : Math.min(topY, p.y, p.base);
+          const h = Math.abs(p.base - p.y);
+          if (h >= 15) { ctx.font = '700 10px Inter, sans-serif'; ctx.fillStyle = '#fff'; ctx.fillText(Number.isInteger(v) ? String(v) : v.toFixed(1), p.x, (p.y + p.base) / 2 + 3.5); }
+        });
+        if (cx !== null && tot > 0) { ctx.font = '800 11px Inter, sans-serif'; ctx.fillStyle = '#334155'; ctx.fillText((Math.round(tot * 10) / 10).toLocaleString('en-US'), cx, topY - 6); }
+      }
+      ctx.restore();
+    }
+
     // ── Phần CỘT: giữ nguyên cách cũ (mỗi cột 1 vị trí cố định, so le theo thứ tự dataset) ──
     chart.data.datasets.forEach((dataset, dsIndex) => {
       const dsType = dataset.type || chart.config.type;
       if (dsType !== 'bar') return;
-      if (skipBars) return; // đã có barValueLabelsPlugin lo phần cột của chart này
+      if (skipBars || stackedV) return; // đã có barValueLabelsPlugin lo phần cột của chart này
       const meta = chart.getDatasetMeta(dsIndex);
       if (meta.hidden || !meta.data || meta.data.length > 25) return;
       if (dataset.borderDash) return;
@@ -402,6 +422,12 @@ Chart.register({
         ctx.textAlign = 'center';
         entries.forEach(entry => {
           const label = Number.isInteger(entry.value) ? String(entry.value) : entry.value.toFixed(1);
+          if (barIdx.length) { // đường chồng lên cột: nền trắng + viền màu để số không bị chìm vào màu cột
+            const w = ctx.measureText(label).width + 10;
+            ctx.save(); ctx.fillStyle = 'rgba(255,255,255,0.95)'; ctx.strokeStyle = entry.color; ctx.lineWidth = 1.2;
+            const x0 = entry.pos.x - w / 2, y0 = entry.drawY - fontSize - 1, hh = fontSize + 5;
+            ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x0, y0, w, hh, 5); else ctx.rect(x0, y0, w, hh); ctx.fill(); ctx.stroke(); ctx.restore();
+          }
           ctx.fillStyle = entry.color;
           ctx.fillText(label, entry.pos.x, entry.drawY);
         });
@@ -504,7 +530,7 @@ Chart.register(barValueLabelsPlugin);
           // Biểu đồ đường: tô vùng gradient mờ dưới đường khi chỉ có 1–2 đường (nhiều đường chồng nhau thì giữ nguyên để không rối)
           const nLine = chart.data.datasets.filter((d, i) => (d.type || chart.config.type) === 'line' && chart.isDatasetVisible(i)).length;
           const ds = chart.data.datasets[args.index], c = parse(ds && ds.borderColor), ca = chart.chartArea;
-          if (!c || nLine > 2 || ds.fill || !ca || meta.hidden) return;
+          if (!c || nLine > 2 || ds.fill || !ca || meta.hidden || chart.data.datasets.some(d => d.type === 'bar' || (!d.type && chart.config.type === 'bar'))) return;
           const pts = meta.data.filter(e => e && !isNaN(e.x) && !isNaN(e.y)); if (pts.length < 2) return;
           const yMin = Math.min.apply(null, pts.map(e => e.y));
           const g = ctx.createLinearGradient(0, yMin, 0, ca.bottom); g.addColorStop(0, rgba(c[0], c[1], c[2], 0.28)); g.addColorStop(1, rgba(c[0], c[1], c[2], 0));
