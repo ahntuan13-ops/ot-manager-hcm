@@ -1055,3 +1055,16 @@ body.prog-solo .topnav{display:none!important}
 .card.ac-amber::before{background:linear-gradient(90deg,#f59e0b,#fbc45a)!important}
 .card.ac-red::before{background:linear-gradient(90deg,#e0455a,#ff7a8c)!important}
 .card.ac-purple::before{background:linear-gradient(90deg,#7B5EA7,#a78bd6)!important}
+
+/* Thẻ số liệu gradient cho các trang còn lại (Nhân lực, Danh mục, PU Delivery, Tiến độ, Action Plan…) */
+.mp-kpi .mk{position:relative;overflow:hidden;border:0!important;border-radius:20px!important;padding:14px 16px!important;color:#fff;background:linear-gradient(135deg,#2D6CDF,#5B8DEF)!important;box-shadow:0 10px 24px rgba(40,60,120,.18)!important}
+.mp-kpi .mk::after{content:"";position:absolute;right:-26px;top:-26px;width:96px;height:96px;border-radius:50%;background:rgba(255,255,255,.16);pointer-events:none}
+.mp-kpi .mk:nth-child(4n+2){background:linear-gradient(135deg,#17a673,#4fd1a5)!important}
+.mp-kpi .mk:nth-child(4n+3){background:linear-gradient(135deg,#7B5EA7,#a78bd6)!important}
+.mp-kpi .mk:nth-child(4n+4){background:linear-gradient(135deg,#0e9bb8,#4cc9e0)!important}
+.mp-kpi .mk:has(b[style*="2E7D32"]){background:linear-gradient(135deg,#17a673,#4fd1a5)!important}
+.mp-kpi .mk:has(b[style*="E8A33D"]),.mp-kpi .mk:has(b[style*="e8a33d"]){background:linear-gradient(135deg,#f59e0b,#fbc45a)!important}
+.mp-kpi .mk:has(b[style*="C0392B"]),.mp-kpi .mk:has(b[style*="c0392b"]){background:linear-gradient(135deg,#e0455a,#ff7a8c)!important}
+.mp-kpi .mk b{color:#fff!important;font-size:28px;font-weight:800}
+.mp-kpi .mk span{color:rgba(255,255,255,.9)!important}
+.mp-kpi .mk.pu-tile:hover{filter:brightness(1.06);transform:translateY(-1px)}
