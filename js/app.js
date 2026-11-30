@@ -1,7 +1,7 @@
 // ============================================================
 //  PHIÊN BẢN APP — chỉ cần đổi số này mỗi lần update (vd: '2026.2', '2026.3'...)
 // ============================================================
-const APP_VERSION = '2026.159';
+const APP_VERSION = '2026.160';
 // Cloud (Firebase) — cloud.js đăng ký hàm đẩy; các hàm save* gọi cloudTouch() để tự lưu.
 function cloudTouch() { if (window.CLOUD_ON && typeof window.cloudPush === 'function') window.cloudPush(); }
 
@@ -232,6 +232,52 @@ function requireAdmin(actionLabel) {
   toast(`⚠️ Chỉ Admin mới được ${actionLabel || 'xoá dữ liệu'}. Bấm vào tên app để đổi vai trò.`);
   return false;
 }
+
+
+// ═══ TOP NAV: đồng bộ với các nút sidebar (ẩn, vẫn là nguồn quyền/hiển thị) ═══
+function tnClose() { document.querySelectorAll('.tn-menu.open').forEach(m => m.classList.remove('open')); }
+function tnToggle(btn, isUser) {
+  const menu = btn.parentElement.querySelector('.tn-menu'); if (!menu) return;
+  const was = menu.classList.contains('open'); tnClose(); if (was) return;
+  const r = btn.getBoundingClientRect(); menu.classList.add('open');
+  menu.style.top = (r.bottom + 6) + 'px';
+  const w = menu.offsetWidth; menu.style.left = Math.max(8, Math.min(isUser ? r.right - w : r.left, window.innerWidth - w - 8)) + 'px';
+}
+function tnGo(p) { tnClose(); goPage(p); }
+function syncTopNav() {
+  const bar = document.getElementById('topNav'); if (!bar) return;
+  const cur = document.querySelector('.sb-nav .nt.active'), cp = cur && cur.dataset.page;
+  const vis = p => { const el = document.querySelector('.sb-nav .nt[data-page="' + p + '"]'); if (p === 'guide') return !(el && getComputedStyle(el).display === 'none') ; return !!el && getComputedStyle(el).display !== 'none'; };
+  bar.querySelectorAll('[data-tn]').forEach(b => { const p = b.dataset.tn; b.style.display = vis(p) ? '' : 'none'; b.classList.toggle('on', p === cp); });
+  bar.querySelectorAll('.tn-g').forEach(g => {
+    const kids = [...g.querySelectorAll('.tn-m')];
+    g.style.display = kids.some(k => k.style.display !== 'none') ? '' : 'none';
+    g.querySelector('.tn-gb').classList.toggle('on', kids.some(k => k.dataset.tn === cp));
+  });
+  const admin = typeof isAdmin === 'function' && isAdmin();
+  const box = document.getElementById('tnAdminBox'); if (box) box.style.display = admin ? '' : 'none';
+  const rb = (document.getElementById('roleBadge') || {}).textContent || '', sb = document.getElementById('siteBadge');
+  const nm = document.getElementById('tnName'), rl = document.getElementById('tnRole');
+  const clean = rb.replace(/^[^\wÀ-ỹ]+/, '').trim();
+  if (nm) nm.textContent = admin ? 'Admin' : (clean || 'User'); if (rl) rl.textContent = admin ? 'Quản trị' : '';
+  const st = document.getElementById('tnSite'); if (st) { st.textContent = sb && sb.textContent ? sb.textContent : ''; st.style.display = st.textContent ? '' : 'none'; }
+  const ax = document.getElementById('auxToggleTxt'), tx = document.getElementById('tnAuxTxt'); if (ax && tx) tx.textContent = ax.textContent;
+  const sy = document.querySelector('.tn-sync'), ss = document.getElementById('syncStatusText'); if (sy && ss) sy.textContent = '🔄 ' + ss.textContent;
+}
+(function () {
+  const run = () => { try { syncTopNav(); } catch (e) {} };
+  const start = () => {
+    const nav = document.querySelector('.sb-nav'); if (!nav) return;
+    const mo = new MutationObserver(run);
+    mo.observe(nav, { subtree: true, attributes: true, attributeFilter: ['class', 'style'] });
+    mo.observe(document.body, { attributes: true, attributeFilter: ['class'] });
+    ['roleBadge', 'siteBadge', 'syncStatusText', 'auxToggleTxt'].forEach(id => { const el = document.getElementById(id); if (el) mo.observe(el, { childList: true, characterData: true, subtree: true, attributes: true }); });
+    run(); setInterval(run, 2000);
+  };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
+  document.addEventListener('click', e => { if (!e.target.closest('.tn-g,.tn-user')) tnClose(); });
+  window.addEventListener('resize', tnClose);
+})();
 
 (() => {
   const el = document.getElementById('appVersionBadge');

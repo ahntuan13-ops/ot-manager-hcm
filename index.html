@@ -254,18 +254,19 @@
 <!-- ══════════════════════════════════════
      HEADER (cố định, hiện ở mọi trang)
 ══════════════════════════════════════ -->
-<header class="top-header">
-  <div class="th-title-block">
-    <div class="th-title" id="thTitle">Tổng quan OT <span class="th-en">/ Overview</span></div>
-    <div class="greet-sub" id="greetSub" style="font-size:13px">Đang tải dữ liệu...</div>
-    <div style="font-size:10.5px;color:var(--text3);margin-top:2px">Chỉ lưu hành trong nội bộ <span style="opacity:.7">/ For internal circulation only</span></div>
-  </div>
-  <div class="th-right">
-    <div class="th-notif" id="thNotif" hidden onclick="notifTogglePanel(true)" role="button" tabindex="0"></div>
-    <div class="th-greet">
-      <div class="greet-title" id="greetTitle">Xin chào 👋</div>
-      <div class="greet-date" id="greetDate"></div>
-    </div>
+<!-- TOP NAV (thay sidebar) -->
+<div class="topnav" id="topNav">
+  <div class="tn-logo" onclick="tnGo('dash')" title="TVE - MD"><img src="img/icon.png" alt="TVE"></div>
+  <nav class="tn-nav">
+    <button type="button" class="tn-i" data-tn="dash" onclick="tnGo('dash')">Tổng quan OT</button>
+    <div class="tn-g" data-g="ot"><button type="button" class="tn-i tn-gb" onclick="tnToggle(this)"><span class="nt-vi">Overtime</span><span class="tn-car">▾</span></button><div class="tn-menu"><button type="button" class="tn-m" data-tn="dept" onclick="tnGo('dept')">Phòng ban</button><button type="button" class="tn-m" data-tn="employees" onclick="tnGo('employees')">Danh sách nhân viên OT</button><button type="button" class="tn-m" data-tn="compare" onclick="tnGo('compare')">So sánh</button></div></div>
+    <button type="button" class="tn-i" data-tn="late" onclick="tnGo('late')">Đi trễ</button>
+    <div class="tn-g" data-g="ap"><button type="button" class="tn-i tn-gb" onclick="tnToggle(this)"><span class="nt-vi">Action plan</span><span class="tn-car">▾</span></button><div class="tn-menu"><button type="button" class="tn-m" data-tn="wlb" onclick="tnGo('wlb')">WLB</button><button type="button" class="tn-m" data-tn="action" onclick="tnGo('action')">Action plan</button><button type="button" class="tn-m" data-tn="manpower" onclick="tnGo('manpower')">Nhân lực</button><button type="button" class="tn-m" data-tn="catalog" onclick="tnGo('catalog')">Danh mục</button></div></div>
+    <div class="tn-g" data-g="ec"><button type="button" class="tn-i tn-gb" onclick="tnToggle(this)"><span class="nt-vi">EC</span><span class="tn-car">▾</span></button><div class="tn-menu"><button type="button" class="tn-m" data-tn="pudelivery" onclick="tnGo('pudelivery')">PU Delivery</button><button type="button" class="tn-m" data-tn="progress" onclick="tnGo('progress')">Project progress</button></div></div>
+    <button type="button" class="tn-i" data-tn="interview" onclick="tnGo('interview')">Tuyển dụng</button>
+    <div class="tn-g" data-g="rs"><button type="button" class="tn-i tn-gb" onclick="tnToggle(this)"><span class="nt-vi">Tài liệu / Resources</span><span class="tn-car">▾</span></button><div class="tn-menu"><button type="button" class="tn-m" data-tn="report" onclick="tnGo('report')">Báo cáo</button><button type="button" class="tn-m" data-tn="formula" onclick="tnGo('formula')">Công thức tính</button><button type="button" class="tn-m" data-tn="guide" onclick="tnGo('guide')">Hướng dẫn</button></div></div>
+  </nav>
+  <div class="tn-right">
     <div class="icon-row">
       <button class="icon-btn" id="notifBellBtn" onclick="notifTogglePanel()" title="Thông báo · Notifications" style="position:relative">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 006 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 01-3.46 0"/></svg>
@@ -278,6 +279,32 @@
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
         <span>Update data</span>
       </button>
+    </div>
+    <div class="tn-user">
+      <button type="button" class="tn-ub" onclick="tnToggle(this,true)" title="Tài khoản · Account"><span class="tn-av" id="tnAv">👤</span><span class="tn-un"><b id="tnName">User</b><small id="tnRole"></small></span><span class="tn-car">▾</span></button>
+      <div class="tn-menu tn-umenu">
+        <div class="tn-ul" id="tnSite"></div>
+        <div id="tnAdminBox"><div class="tn-ah">Chỉ dành cho Admin <i>/ Admin only</i></div>
+          <button type="button" class="tn-m" onclick="tnGo('settings')">⚙ Cài đặt <i>/ Settings</i></button>
+          <button type="button" class="tn-m" onclick="toggleAuxNav();tnClose()">👁 <span id="tnAuxTxt">Ẩn mục phụ</span></button></div>
+        <button type="button" class="tn-m" onclick="tnClose();switchRole()">🔁 Đổi vai trò <i>/ Switch role</i></button>
+        <div class="tn-sync" onclick="tnGo('settings')"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<header class="top-header">
+  <div class="th-title-block">
+    <div class="th-title" id="thTitle">Tổng quan OT <span class="th-en">/ Overview</span></div>
+    <div class="greet-sub" id="greetSub" style="font-size:13px">Đang tải dữ liệu...</div>
+    <div style="font-size:10.5px;color:var(--text3);margin-top:2px">Chỉ lưu hành trong nội bộ <span style="opacity:.7">/ For internal circulation only</span></div>
+  </div>
+  <div class="th-right">
+    <div class="th-notif" id="thNotif" hidden onclick="notifTogglePanel(true)" role="button" tabindex="0"></div>
+    <div class="th-greet">
+      <div class="greet-title" id="greetTitle">Xin chào 👋</div>
+      <div class="greet-date" id="greetDate"></div>
     </div>
   </div>
 </header>
