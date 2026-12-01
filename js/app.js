@@ -1,7 +1,7 @@
 // ============================================================
 //  PHIÊN BẢN APP — chỉ cần đổi số này mỗi lần update (vd: '2026.2', '2026.3'...)
 // ============================================================
-const APP_VERSION = '2026.166';
+const APP_VERSION = '2026.167';
 // Cloud (Firebase) — cloud.js đăng ký hàm đẩy; các hàm save* gọi cloudTouch() để tự lưu.
 function cloudTouch() { if (window.CLOUD_ON && typeof window.cloudPush === 'function') window.cloudPush(); }
 
@@ -5420,8 +5420,14 @@ function moveEmployeeToProject(staffCode, toGroup, toProj, o) {
   const mvDate = (o && o.date && /^\d{4}-\d{2}-\d{2}$/.test(o.date)) ? o.date : null;
   const eff = mvDate ? companyMonthKeyOf(new Date(mvDate + 'T00:00:00')) : (immediate ? companyMonthInfo(new Date()).monthKey : nextCycleMk());
   if (!PROJ_MOVES[staffCode]) PROJ_MOVES[staffCode] = {};
+  // Chuyển NGAY (sửa nhầm): các lần chuyển CHƯA tới hiệu lực (sau chu kỳ eff) bị thay thế bởi lần chuyển này
+  let prevBase = prevKey;
+  if (o && o.immediate && !o.del) {
+    const later = Object.keys(PROJ_MOVES[staffCode]).filter(k => k > eff).sort();
+    if (later.length) { prevBase = PROJ_MOVES[staffCode][later[0]].prev; later.forEach(k => delete PROJ_MOVES[staffCode][k]); }
+  }
   const existing = PROJ_MOVES[staffCode][eff];
-  const prev = existing ? existing.prev : prevKey;
+  const prev = existing ? existing.prev : prevBase;
   if (newKey === prev && existing) delete PROJ_MOVES[staffCode][eff];   // chuyển lại về chỗ cũ → huỷ lần chuyển
   else PROJ_MOVES[staffCode][eff] = { key: newKey, prev, at: Date.now(), ...(mvDate ? { date: mvDate } : {}), ...(o && o.del ? { del: true } : {}) };
   if (!Object.keys(PROJ_MOVES[staffCode]).length) delete PROJ_MOVES[staffCode];
@@ -5602,13 +5608,14 @@ function savePlanEditModal() {
 
 // ── Khung "Kế hoạch nhân sự": danh sách NV của dự án, thêm / chuyển dự án / phòng ban — Lưu TẠM THỜI ──
 let staffEditCtx = null; // {group, proj, mk, viewOnly}
+let staffEditNow = false; // true = "Chuyển ngay" (sửa NV bị gán nhầm): hiệu lực từ ĐẦU CHU KỲ HIỆN TẠI
 let staffEditDates = {}; // {staffCode: 'YYYY-MM-DD'} ngày chuyển
 let staffEditMoves = {}; // {staffCode: "group|proj"} — chuyển NV đã chọn, chỉ áp dụng khi bấm Lưu tạm thời
 let staffEditAdds = [];  // staff code muốn THÊM vào dự án này
 let staffEditDeletes = []; // staff code NV nghỉ việc muốn XOÁ khỏi dự án (hiệu lực từ chu kỳ hiện tại)
 function openStaffEditModal(group, proj, mk) {
   staffEditCtx = { group, proj, mk, viewOnly: false };
-  staffEditMoves = {}; staffEditDates = {}; staffEditAdds = []; staffEditDeletes = [];
+  staffEditMoves = {}; staffEditDates = {}; staffEditAdds = []; staffEditDeletes = []; staffEditNow = false;
   document.getElementById('staffEditProjName').textContent = proj;
   renderStaffEditEmployees();
   document.getElementById('staffEditModal').style.display = 'flex';
@@ -5690,7 +5697,8 @@ function renderStaffEditEmployees() {
     || '<div style="padding:12px;color:var(--text3);font-size:12px">Chưa có nhân viên nào trong dự án này.</div>';
   const nMoves = Object.keys(staffEditMoves).length + staffEditAdds.length + staffEditDeletes.length;
   document.getElementById('staffEditMoveNote').innerHTML = viewOnly ? '' :
-    `Chọn <strong>Ngày chuyển</strong> cho từng NV (mặc định: đầu chu kỳ sau, ${cycleStartLabel(eff)}). Từ ngày đó, OT tính cho dự án mới; OT trước ngày chuyển vẫn tính cho dự án cũ (tổng OT của NV không đổi). NV đang ở "Chưa gán dự án" được gán, và NV nghỉ việc bị xoá, có hiệu lực <strong>ngay từ ${fmtMK(companyMonthInfo(new Date()).monthKey)}</strong>. Các tháng trước đó giữ nguyên.${nMoves ? ` <strong style="color:var(--accent)">Đang chờ lưu: ${nMoves} thay đổi.</strong>` : ''}`;
+    `Chọn <strong>Ngày chuyển</strong> cho từng NV (mặc định: đầu chu kỳ sau, ${cycleStartLabel(eff)}). Từ ngày đó, OT tính cho dự án mới; OT trước ngày chuyển vẫn tính cho dự án cũ (tổng OT của NV không đổi). NV đang ở "Chưa gán dự án" được gán, và NV nghỉ việc bị xoá, có hiệu lực <strong>ngay từ ${fmtMK(companyMonthInfo(new Date()).monthKey)}</strong>. Các tháng trước đó giữ nguyên.${nMoves ? ` <strong style="color:var(--accent)">Đang chờ lưu: ${nMoves} thay đổi.</strong>` : ''}` +
+    `<label style="display:flex;gap:8px;align-items:flex-start;margin-top:8px;padding:8px 10px;border:1px dashed #E8A33D;border-radius:8px;background:rgba(232,163,61,.08);cursor:pointer"><input type="checkbox" ${staffEditNow ? 'checked' : ''} onchange="staffEditNow=this.checked;renderStaffEditEmployees()" style="margin-top:2px"><span><strong>⚡ Chuyển ngay — dùng khi NV đang bị gán sai dự án.</strong> Các NV chuyển/thêm trong lần lưu này được tính vào dự án mới <strong>từ đầu chu kỳ hiện tại (${cycleStartLabel(companyMonthInfo(new Date()).monthKey)})</strong>, toàn bộ OT chu kỳ này chuyển sang dự án mới; các tháng trước giữ nguyên. Bỏ chọn = chuyển theo chu kỳ sau như mặc định.</span></label>`;
   document.getElementById('staffEditAddRow').style.display = viewOnly ? 'none' : 'flex';
 }
 // NV đã bị xoá (nghỉ việc) từ chu kỳ sau nhưng vẫn hiện ở tháng đang xem → dời hiệu lực xoá về đúng tháng đang xem
@@ -5721,7 +5729,7 @@ function staffEditAddEmp() {
 }
 function closeStaffEditModal() {
   document.getElementById('staffEditModal').style.display = 'none';
-  staffEditCtx = null; staffEditMoves = {}; staffEditDates = {}; staffEditAdds = []; staffEditDeletes = [];
+  staffEditCtx = null; staffEditMoves = {}; staffEditDates = {}; staffEditAdds = []; staffEditDeletes = []; staffEditNow = false;
 }
 function saveStaffEditModal() {
   if (!staffEditCtx) return;
@@ -5732,8 +5740,8 @@ function saveStaffEditModal() {
     if (!confirm(`Xoá ${staffEditDeletes.length} NV nghỉ việc khỏi dự án từ ${fmtMK(curMk)}?\n\n` + staffEditDeletes.map(c => `${c} — ${employeeNameByCode(c)}`).join('\n') + `\n\nCác tháng trước ${fmtMK(curMk)} giữ nguyên.`)) return;
     staffEditDeletes.forEach(code => { if (deleteEmployeeFromProjects(code)) { deleted++; lines.push(`${code} ${employeeNameByCode(code)} → xoá (nghỉ việc)`); delete staffEditMoves[code]; } });
   }
-  Object.entries(staffEditMoves).forEach(([code, v]) => { const [g, ...r] = v.split('|'); if (moveEmployeeToProject(code, g, r.join('|'), { date: staffEditDates[code] })) { moved++; lines.push(`${code} ${employeeNameByCode(code)} → ${labelOfProjKey(g + '::' + r.join('|'))}`); } });
-  staffEditAdds.forEach(code => { if (moveEmployeeToProject(code, group, proj, { date: staffEditDates[code] })) { moved++; lines.push(`${code} ${employeeNameByCode(code)} → ${proj}`); } });
+  Object.entries(staffEditMoves).forEach(([code, v]) => { const [g, ...r] = v.split('|'); if (moveEmployeeToProject(code, g, r.join('|'), staffEditNow ? { immediate: true } : { date: staffEditDates[code] })) { moved++; lines.push(`${code} ${employeeNameByCode(code)} → ${labelOfProjKey(g + '::' + r.join('|'))}`); } });
+  staffEditAdds.forEach(code => { if (moveEmployeeToProject(code, group, proj, staffEditNow ? { immediate: true } : { date: staffEditDates[code] })) { moved++; lines.push(`${code} ${employeeNameByCode(code)} → ${proj}`); } });
   // NV đã được thêm/chuyển vào dự án này từ trước → chỉ sửa lại NGÀY hiệu lực
   Object.entries(staffEditDates).forEach(([code, d]) => {
     if (staffEditMoves[code] || staffEditAdds.includes(code) || staffEditDeletes.includes(code)) return;
