@@ -219,6 +219,7 @@ function catProjTab(edit) {
 }
 function renderCatalog() {
   const box = document.getElementById('catBody'); if (!box) return;
+  try { if (isManager() && typeof reconcileProjMoves === 'function') { const h = reconcileProjMoves(); if (h) setTimeout(() => toast(`Đã đồng bộ lại vị trí ${h} NV giữa Action Plan và Danh mục (tính từ đầu chu kỳ hiện tại).`), 300); } } catch (e) { console.warn(e); }
   const edit = isManager();
   if (catTab === 'staff' && !edit) catTab = 'pm';
   box.innerHTML = catTabs() + (catTab === 'proj' ? catProjTab(edit) : catTab === 'staff' ? '<div id="rosterBody"></div>' : catPmTab(edit));

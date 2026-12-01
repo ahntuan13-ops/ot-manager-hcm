@@ -1,7 +1,7 @@
 // ============================================================
 //  PHIÊN BẢN APP — chỉ cần đổi số này mỗi lần update (vd: '2026.2', '2026.3'...)
 // ============================================================
-const APP_VERSION = '2026.168';
+const APP_VERSION = '2026.169';
 // Cloud (Firebase) — cloud.js đăng ký hàm đẩy; các hàm save* gọi cloudTouch() để tự lưu.
 function cloudTouch() { if (window.CLOUD_ON && typeof window.cloudPush === 'function') window.cloudPush(); }
 
@@ -5145,6 +5145,25 @@ function refreshStaffViews() {
   try { if (typeof renderRoster === 'function' && document.getElementById('rosterBody') && document.getElementById('rosterBody').children.length) renderRoster(); } catch (e) { console.warn(e); }
   try { if (typeof pmRefreshOthers === 'function') pmRefreshOthers(); } catch (e) { console.warn(e); }
 }
+// ── TỰ SỬA LỆCH: "vị trí mới nhất" (PROJECTS_DB — Danh mục / Nhân viên) khác lịch sử chuyển (PROJ_MOVES — Action Plan).
+// Khi lệch, Danh mục báo NV đã chuyển nhưng Action Plan vẫn đếm ở dự án cũ, và bấm chuyển lại thì báo "Không có thay đổi".
+// Lấy PROJECTS_DB làm chuẩn (đó là nơi NV vừa được chuyển tới) và ghi 1 lần chuyển có hiệu lực từ ĐẦU CHU KỲ HIỆN TẠI;
+// các tháng trước giữ nguyên.
+function reconcileProjMoves() {
+  if (!PROJECTS_DB || !PROJ_MOVES) return 0;
+  const cur = currentProjectMap(), eff = companyMonthInfo(new Date()).monthKey; let n = 0;
+  Object.keys(PROJ_MOVES).forEach(code => {
+    const k = cur[code]; if (!k) return;
+    const mv = PROJ_MOVES[code], ks = Object.keys(mv).sort(); if (!ks.length) return;
+    const fin = mv[ks[ks.length - 1]].key || null; if (fin === k) return;
+    const exist = mv[eff], prev = exist ? exist.prev : projKeyForEmp(code, eff, cur);
+    ks.filter(x => x > eff).forEach(x => delete mv[x]);          // lần chuyển "sắp tới" cũ không còn đúng
+    mv[eff] = { key: k, prev: prev === k ? null : prev, at: Date.now(), healed: true };
+    n++;
+  });
+  if (n) { saveProjMoves(); apUnsynced = true; }
+  return n;
+}
 // Lần chuyển SẮP có hiệu lực (sau tháng đang xem) của 1 NV, nếu có
 function pendingMoveOf(code, mk) {
   const mv = PROJ_MOVES[code]; if (!mv || !mk) return null;
@@ -5476,6 +5495,7 @@ function renderActionPlan() {
   const lbl = document.getElementById('wlbActionMonthLabel');
   if (lbl) lbl.textContent = mk ? `Số liệu OT tháng: ${fmtMK(mk)}` : 'Chưa có dữ liệu OT (chấm công hàng ngày) để tính OT thường/OT đêm.';
   try { autoAssignUnassigned(); } catch(e) {}
+  try { if (isManager()) { const h = reconcileProjMoves(); if (h) setTimeout(() => toast(`Đã đồng bộ lại vị trí ${h} NV giữa Action Plan và Danh mục (tính từ đầu chu kỳ hiện tại).`), 300); } } catch (e) { console.warn(e); }
   buildActionPlanTable('HCM-EC', 'actionPlanTBodyEC', mk);
   try { if (typeof apBuildMindMap === 'function') apBuildMindMap('HCM-EC', 'actionPlanMindMap', mk); } catch (e) { console.warn(e); }
   buildActionPlanTableSED('actionPlanTBodyED', mk);
@@ -5733,6 +5753,7 @@ function closeStaffEditModal() {
 }
 function saveStaffEditModal() {
   if (!staffEditCtx) return;
+  const nSel0 = Object.keys(staffEditMoves).length + staffEditAdds.length + staffEditDeletes.length + Object.keys(staffEditDates).length;
   const { group, proj } = staffEditCtx;
   let moved = 0; const lines = []; let deleted = 0;
   if (staffEditDeletes.length) {
@@ -5767,7 +5788,7 @@ function saveStaffEditModal() {
   } catch (e) { console.warn(e); }
   refreshStaffViews();
   if (jumped) setTimeout(() => toast(`Đã chuyển sang xem ${fmtMK(jumped)} để thấy kết quả (các tháng trước ${fmtMK(jumped)} giữ nguyên NV ở dự án cũ).`), 400);
-  toast(moved ? `Đã lưu ${moved} thay đổi nhân sự${effFuture ? ` — hiệu lực từ ${fmtIsoVN(effIso)} (trước ngày đó NV vẫn hiện ở dự án cũ; muốn đổi sớm hơn: mở lại và sửa "Ngày chuyển")` : ''}${deleted ? ` (${deleted} NV nghỉ việc đã xoá từ ${fmtMK(companyMonthInfo(new Date()).monthKey)})` : ''}${window.CLOUD_ON ? ' — mọi người thấy ngay.' : '. Nhớ bấm "Lưu & Đồng bộ lên Sheet" ở phía trên.'}` : 'Không có thay đổi nào để lưu. (NV đã được chuyển trước đó sẽ có hiệu lực theo "Ngày chuyển" ghi cạnh tên — sửa ngày đó nếu muốn đổi sớm hơn.)');
+  toast(moved ? `Đã lưu ${moved} thay đổi nhân sự${effFuture ? ` — hiệu lực từ ${fmtIsoVN(effIso)} (trước ngày đó NV vẫn hiện ở dự án cũ; muốn đổi sớm hơn: mở lại và sửa "Ngày chuyển")` : ''}${deleted ? ` (${deleted} NV nghỉ việc đã xoá từ ${fmtMK(companyMonthInfo(new Date()).monthKey)})` : ''}${window.CLOUD_ON ? ' — mọi người thấy ngay.' : '. Nhớ bấm "Lưu & Đồng bộ lên Sheet" ở phía trên.'}` : (nSel0 ? 'Không có thay đổi nào để lưu — các NV đã chọn đang ở đúng dự án đích rồi.' : 'Chưa chọn NV nào để chuyển: ở cột "Chuyển đến…" của NV, chọn dự án đích rồi bấm Lưu. (Ô "Chuyển ngay" chỉ đổi NGÀY hiệu lực, không tự chọn NV.)'));
 }
 // Ô "Kế hoạch nhân sự" trong bảng: tổng số NV + icon 👁️ để xem/sửa việc di chuyển
 function staffCellHtml(group, proj, mk) {
