@@ -62,6 +62,7 @@ function pmSave(msg) {
 function pmRefreshOthers() {
   const vis = id => { const e = document.getElementById(id); return e && e.classList.contains('show'); };
   if (typeof renderActionPlan === 'function' && vis('pg-action')) renderActionPlan();
+  if (typeof renderCatalog === 'function' && vis('pg-catalog')) renderCatalog();
   if (typeof renderPuDelivery === 'function' && vis('pg-pudelivery')) renderPuDelivery();
   if (typeof renderProgress === 'function' && vis('pg-progress')) renderProgress();
   if (typeof renderDash === 'function' && vis('pg-dash')) renderDash();
@@ -176,8 +177,9 @@ function apOtLines(projs, mk) {
   }).join('');
 }
 function apStaffCellPm(code, projs, mk) {
-  const set = new Set(); projs.forEach(x => projectEmployeesForMonth(x.g, x.p, mk).forEach(c => set.add(c)));
-  return `<div style="display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:90px;gap:6px"><div style="font-size:12.5px"><strong style="font-size:16px">${set.size}</strong> NV<div style="font-size:10.5px;color:var(--text3)">${projs.length} dự án</div></div>
+  const set = new Set(), inc = new Set(), out = new Set();
+  projs.forEach(x => { const sp = projStaffSplit(x.g, x.p, mk); sp.act.forEach(c => set.add(c)); sp.incoming.forEach(c => inc.add(c)); sp.outgoing.forEach(c => out.add(c)); });
+  return `<div style="display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:90px;gap:6px"><div style="font-size:12.5px"><strong style="font-size:16px">${set.size}</strong> NV${inc.size ? `<div style="font-size:10.5px;color:var(--green)">+${inc.size} sắp vào</div>` : ''}${out.size ? `<div style="font-size:10.5px;color:#B8730F">−${out.size} sắp chuyển đi</div>` : ''}<div style="font-size:10.5px;color:var(--text3)">${projs.length} dự án</div></div>
     <button class="btn" style="padding:6px 12px;line-height:1;display:inline-flex;align-items:center" onclick="apStaffView('${apJs(code)}','${mk}')" title="Xem nhân sự từng dự án của PM">${AP_EYE}</button></div>`;
 }
 function apPlanBtns(group, proj, mk, hasContent) {
@@ -237,7 +239,7 @@ function apBuildMindMap(group, hostId, mk) {
       inPm.add(x.k);
       const o = byProj.get(x.p) || { p: x.p, g: x.g, tags: [] }; if (x.dLabel && x.dLabel !== 'E+M') o.tags.push(x.dLabel); byProj.set(x.p, o);
     });
-    const projs = [...byProj.values()].map(o => ({ name: projShort(o.p) + (o.tags.length ? ' (' + o.tags.join(', ') + ')' : ''), n: projectEmployeesForMonth(o.g, o.p, mk).length }));
+    const projs = [...byProj.values()].map(o => { const sp = projStaffSplit(o.g, o.p, mk); return { name: projShort(o.p) + (o.tags.length ? ' (' + o.tags.join(', ') + ')' : ''), n: sp.act.length, inc: sp.incoming.length, out: sp.outgoing.length }; });
     const t = pmTeamsOf(e)[0], k = (t === 'CS' || t === 'PB') ? t : 'NONE';
     groups[k].push({ name: e.name, projs });
   });
@@ -253,7 +255,7 @@ function apBuildMindMap(group, hostId, mk) {
   const sum = l => l.reduce((s, m) => s + m.projs.reduce((a, x) => a + x.n, 0), 0), cnt = l => l.reduce((s, m) => s + m.projs.length, 0);
   const col = b => `<li class="mm-li"><div class="mm-grp" style="background:${b.c}">${apEsc(b.label)}<small>${b.pms.length} PM · ${cnt(b.pms)} dự án · ${sum(b.pms)} NV</small></div><div class="mm-vl"></div>
     <ul class="mm-ul">${b.pms.map(m => `<li class="mm-li" style="--c:${b.c};--bg:${b.bg}"><div class="mm-pm"><b>${apEsc(m.name)}</b><span>${m.projs.length} dự án · ${m.projs.reduce((a, x) => a + x.n, 0)} NV</span></div>${m.projs.length ? '<div class="mm-vl"></div>' : ''}
-      <div class="mm-pj">${m.projs.map(x => `<div class="mm-chip"><span>${apEsc(x.name)}</span><em>${x.n} NV</em></div>`).join('')}</div></li>`).join('')}</ul></li>`;
+      <div class="mm-pj">${m.projs.map(x => `<div class="mm-chip"><span>${apEsc(x.name)}</span><em>${x.n} NV${x.inc ? `<small style="color:#17a673;font-weight:700"> +${x.inc}</small>` : ''}${x.out ? `<small style="color:#B8730F;font-weight:700"> −${x.out}</small>` : ''}</em></div>`).join('')}</div></li>`).join('')}</ul></li>`;
   host.innerHTML = branches.length
     ? `<div class="mm-t"><div class="mm-root"><b>TVE</b><span>Taikisha Vietnam Engineering · ${mk ? fmtMK(mk) : ''}</span></div><ul class="mm-ul mm-top">${branches.map(col).join('')}</ul></div>`
     : '<div style="padding:16px;color:var(--text2)">Chưa có PM / dự án. Vào Danh mục để thêm.</div>';
@@ -267,10 +269,10 @@ function apStaffView(code, mk, zoom) {
   if (!ov) { ov = document.createElement('div'); ov.id = 'apStaffModal'; ov.className = 'pg-modal'; ov.style.display = 'flex'; ov.onclick = ev => { if (ev.target === ov) apStaffClose(); }; document.body.appendChild(ov); }
   const e = EMP_DB[code] || { name: code }, projs = apPmProjects(code), z = apStaffCtx.zoom;
   const cols = projs.map(x => {
-    const codes = projectEmployeesForMonth(x.g, x.p, mk);
-    return `<div style="border:1px solid var(--border2);border-radius:10px;overflow:hidden;display:flex;flex-direction:column;min-height:0"><div style="padding:8px 12px;background:var(--bg2);display:flex;align-items:center;gap:8px;flex-wrap:wrap"><b>${apEsc(x.p)}</b><span style="font-size:12px;color:var(--text2)">${codes.length} NV</span>
+    const sp = projStaffSplit(x.g, x.p, mk), codes = sp.act, outS = new Set(sp.outgoing);
+    return `<div style="border:1px solid var(--border2);border-radius:10px;overflow:hidden;display:flex;flex-direction:column;min-height:0"><div style="padding:8px 12px;background:var(--bg2);display:flex;align-items:center;gap:8px;flex-wrap:wrap"><b>${apEsc(x.p)}</b><span style="font-size:12px;color:var(--text2)">${codes.length} NV${sp.incoming.length ? ` <b style="color:var(--green)">+${sp.incoming.length} sắp vào</b>` : ''}${sp.outgoing.length ? ` <b style="color:#B8730F">−${sp.outgoing.length} sắp đi</b>` : ''}</span>
       <button class="btn" style="margin-left:auto;padding:2px 9px;font-size:11.5px" onclick="apStaffEdit('${apJs(x.g)}','${apJs(x.p)}','${mk}')" title="Thêm / chuyển nhân sự dự án này">Thêm / chuyển</button></div>
-      <div style="padding:6px 12px;overflow:auto;flex:1;font-size:12.5px;line-height:1.9">${codes.length ? codes.map(c => `<div><span style="color:var(--text3)">${apEsc(c)}</span> · ${apEsc(employeeNameByCode(c))}</div>`).join('') : '<span style="color:var(--text3)">Chưa có nhân sự</span>'}</div></div>`;
+      <div style="padding:6px 12px;overflow:auto;flex:1;font-size:12.5px;line-height:1.9">${(codes.length || sp.incoming.length) ? codes.map(c => `<div><span style="color:var(--text3)">${apEsc(c)}</span> · ${apEsc(employeeNameByCode(c))}${outS.has(c) ? ` <span style="color:#B8730F;font-size:11px">→ chuyển đi${(() => { const d = incomingMoveDate(c); return d ? ' từ ' + fmtIsoVN(d) : ''; })()}</span>` : ''}</div>`).join('') + sp.incoming.map(c => `<div style="color:var(--green)"><span>${apEsc(c)}</span> · ${apEsc(employeeNameByCode(c))} <span style="font-size:11px">＋ sắp vào${(() => { const d = incomingMoveDate(c); return d ? ' từ ' + fmtIsoVN(d) : ''; })()}</span></div>`).join('') : '<span style="color:var(--text3)">Chưa có nhân sự</span>'}</div></div>`;
   }).join('');
   ov.innerHTML = `<div class="pg-mbox" style="max-width:none;width:${z ? '98vw' : 'min(1180px,94vw)'};height:${z ? '94vh' : 'min(720px,86vh)'};display:flex;flex-direction:column;gap:10px">
     <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><div style="font-size:17px;font-weight:800">Nhân sự theo dự án — ${apEsc(e.name)}</div><span style="font-size:12px;color:var(--text2)">Tháng ${fmtMK(mk)} · ${projs.length} dự án</span>

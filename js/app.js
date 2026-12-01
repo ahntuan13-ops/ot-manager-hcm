@@ -1,7 +1,7 @@
 // ============================================================
 //  PHIÊN BẢN APP — chỉ cần đổi số này mỗi lần update (vd: '2026.2', '2026.3'...)
 // ============================================================
-const APP_VERSION = '2026.165';
+const APP_VERSION = '2026.166';
 // Cloud (Firebase) — cloud.js đăng ký hàm đẩy; các hàm save* gọi cloudTouch() để tự lưu.
 function cloudTouch() { if (window.CLOUD_ON && typeof window.cloudPush === 'function') window.cloudPush(); }
 
@@ -5121,6 +5121,30 @@ function projectEmployeesForMonth(group, proj, mk) {
   Object.keys(PROJ_MOVES).forEach(c => codes.add(c));
   return [...codes].filter(c => projKeyForEmp(c, mk, cur) === key);
 }
+// ── Nhân sự theo dự án: ĐANG HIỆU LỰC ở tháng mk + SẮP VÀO / SẮP CHUYỂN ĐI (đã lưu nhưng chưa tới ngày hiệu lực).
+// Dùng chung cho Action Plan, Danh mục, Nhân lực để mọi nơi hiện CÙNG một con số.
+function projStaffSplit(group, proj, mk) {
+  const key = group + '::' + proj, cur = currentProjectMap();
+  const act = projectEmployeesForMonth(group, proj, mk), aset = new Set(act);
+  const incoming = Object.keys(cur).filter(c => cur[c] === key && !aset.has(c));
+  const outgoing = act.filter(c => cur[c] !== key);
+  return { act, incoming, outgoing };
+}
+// NV có lần chuyển chưa tới hiệu lực (so với tháng mk): { from, to, date } hoặc null
+function empPendingMove(code, mk) {
+  const at = projKeyForEmp(code, mk), nx = currentProjectMap()[code] || null;
+  if (at === nx) return null;
+  return { from: at, to: nx, date: (typeof incomingMoveDate === 'function' ? incomingMoveDate(code) : '') };
+}
+// Vẽ lại MỌI nơi đang dùng nhân sự theo dự án (Action Plan, Danh mục, Nhân lực, PU, Tiến độ, Tổng quan)
+function refreshStaffViews() {
+  const vis = id => { const e = document.getElementById(id); return e && e.classList.contains('show'); };
+  try { if (vis('pg-action')) renderActionPlan(); } catch (e) { console.warn(e); }
+  try { if (vis('pg-catalog') && typeof renderCatalog === 'function') renderCatalog(); } catch (e) { console.warn(e); }
+  try { if (vis('pg-manpower') && typeof renderManpower === 'function') renderManpower(); } catch (e) { console.warn(e); }
+  try { if (typeof renderRoster === 'function' && document.getElementById('rosterBody') && document.getElementById('rosterBody').children.length) renderRoster(); } catch (e) { console.warn(e); }
+  try { if (typeof pmRefreshOthers === 'function') pmRefreshOthers(); } catch (e) { console.warn(e); }
+}
 // Lần chuyển SẮP có hiệu lực (sau tháng đang xem) của 1 NV, nếu có
 function pendingMoveOf(code, mk) {
   const mv = PROJ_MOVES[code]; if (!mv || !mk) return null;
@@ -5680,7 +5704,7 @@ function staffPurgeFromMonth(code) {
   const ne = { ...e, key: null, at: Date.now() }; delete ne.date; if (ex) ne.prev = ex.prev;
   mv[mk] = ne;
   saveProjMoves(); apUnsynced = true;
-  renderStaffEditEmployees(); renderActionPlan();
+  renderStaffEditEmployees(); refreshStaffViews();
   toast(`Đã gỡ ${code} khỏi ${fmtMK(mk)}.${window.CLOUD_ON ? ' — mọi người sẽ thấy sau khi lưu Cloud.' : ''}`);
 }
 function staffEditAddEmp() {
@@ -5723,18 +5747,16 @@ function saveStaffEditModal() {
   moved += deleted;
   if (moved) apUnsynced = true;
   closeStaffEditModal();
-  renderActionPlan();
+  refreshStaffViews();
   toast(moved ? `Đã lưu ${moved} thay đổi nhân sự${effFuture ? ` — hiệu lực từ ${fmtIsoVN(effIso)} (trước ngày đó NV vẫn hiện ở dự án cũ; muốn đổi sớm hơn: mở lại và sửa "Ngày chuyển")` : ''}${deleted ? ` (${deleted} NV nghỉ việc đã xoá từ ${fmtMK(companyMonthInfo(new Date()).monthKey)})` : ''}${window.CLOUD_ON ? ' — mọi người thấy ngay.' : '. Nhớ bấm "Lưu & Đồng bộ lên Sheet" ở phía trên.'}` : 'Không có thay đổi nào để lưu. (NV đã được chuyển trước đó sẽ có hiệu lực theo "Ngày chuyển" ghi cạnh tên — sửa ngày đó nếu muốn đổi sớm hơn.)');
 }
 // Ô "Kế hoạch nhân sự" trong bảng: tổng số NV + icon 👁️ để xem/sửa việc di chuyển
 function staffCellHtml(group, proj, mk) {
   const projEsc = proj.replace(/'/g,"\\'");
-  const n = projectEmployeesForMonth(group, proj, mk).length;
-  const curMap = currentProjectMap(); const key = group + '::' + proj;
-  const act = new Set(projectEmployeesForMonth(group, proj, mk));
-  const inc = Object.keys(curMap).filter(c => curMap[c] === key && !act.has(c)).length;
+  const sp = projStaffSplit(group, proj, mk), n = sp.act.length;
+  const inc = sp.incoming.length, out = sp.outgoing.length;
   return `<div style="display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;min-height:90px;gap:6px">
-    <div style="font-size:12.5px"><strong style="font-size:16px">${n}</strong> NV${inc ? `<div style="font-size:10.5px;color:var(--green)">+${inc} sắp vào</div>` : ''}</div>
+    <div style="font-size:12.5px"><strong style="font-size:16px">${n}</strong> NV${inc ? `<div style="font-size:10.5px;color:var(--green)">+${inc} sắp vào</div>` : ''}${out ? `<div style="font-size:10.5px;color:#B8730F">−${out} sắp chuyển đi</div>` : ''}</div>
     <button class="btn" style="padding:6px 12px;line-height:1;display:inline-flex;align-items:center" onclick="openStaffEditModal('${group}','${projEsc}','${mk}')" title="Xem / chỉnh nhân sự & di chuyển dự án / phòng ban"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 00-4-4H7a4 4 0 00-4 4v2"/><circle cx="10" cy="7" r="4"/><path d="M21 21v-2a4 4 0 00-3-3.87"/><path d="M17 3.13a4 4 0 010 7.75"/></svg></button>
   </div>`;
 }
