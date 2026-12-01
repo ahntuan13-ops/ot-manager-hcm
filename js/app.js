@@ -1,7 +1,7 @@
 // ============================================================
 //  PHIÊN BẢN APP — chỉ cần đổi số này mỗi lần update (vd: '2026.2', '2026.3'...)
 // ============================================================
-const APP_VERSION = '2026.167';
+const APP_VERSION = '2026.168';
 // Cloud (Firebase) — cloud.js đăng ký hàm đẩy; các hàm save* gọi cloudTouch() để tự lưu.
 function cloudTouch() { if (window.CLOUD_ON && typeof window.cloudPush === 'function') window.cloudPush(); }
 
@@ -5755,7 +5755,18 @@ function saveStaffEditModal() {
   moved += deleted;
   if (moved) apUnsynced = true;
   closeStaffEditModal();
+  // Đang xem 1 tháng TRƯỚC ngày hiệu lực → NV vẫn hiện ở dự án cũ (đúng lịch sử). Tự chuyển sang tháng có hiệu lực để thấy ngay kết quả.
+  let jumped = '';
+  try {
+    const sel = document.getElementById('actionPlanMonthSel');
+    if (moved && effIso && sel && sel.value) {
+      const effMk = companyMonthKeyOf(new Date(effIso + 'T00:00:00')), opts = [...sel.options].map(o => o.value).filter(Boolean).sort();
+      const target = opts.find(k => k >= effMk);
+      if (target && sel.value < target) { sel.value = target; jumped = target; }
+    }
+  } catch (e) { console.warn(e); }
   refreshStaffViews();
+  if (jumped) setTimeout(() => toast(`Đã chuyển sang xem ${fmtMK(jumped)} để thấy kết quả (các tháng trước ${fmtMK(jumped)} giữ nguyên NV ở dự án cũ).`), 400);
   toast(moved ? `Đã lưu ${moved} thay đổi nhân sự${effFuture ? ` — hiệu lực từ ${fmtIsoVN(effIso)} (trước ngày đó NV vẫn hiện ở dự án cũ; muốn đổi sớm hơn: mở lại và sửa "Ngày chuyển")` : ''}${deleted ? ` (${deleted} NV nghỉ việc đã xoá từ ${fmtMK(companyMonthInfo(new Date()).monthKey)})` : ''}${window.CLOUD_ON ? ' — mọi người thấy ngay.' : '. Nhớ bấm "Lưu & Đồng bộ lên Sheet" ở phía trên.'}` : 'Không có thay đổi nào để lưu. (NV đã được chuyển trước đó sẽ có hiệu lực theo "Ngày chuyển" ghi cạnh tên — sửa ngày đó nếu muốn đổi sớm hơn.)');
 }
 // Ô "Kế hoạch nhân sự" trong bảng: tổng số NV + icon 👁️ để xem/sửa việc di chuyển
