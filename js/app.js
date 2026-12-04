@@ -1,7 +1,7 @@
 // ============================================================
 //  PHIÊN BẢN APP — chỉ cần đổi số này mỗi lần update (vd: '2026.2', '2026.3'...)
 // ============================================================
-const APP_VERSION = '2026.171';
+const APP_VERSION = '2026.172';
 // Cloud (Firebase) — cloud.js đăng ký hàm đẩy; các hàm save* gọi cloudTouch() để tự lưu.
 function cloudTouch() { if (window.CLOUD_ON && typeof window.cloudPush === 'function') window.cloudPush(); }
 
@@ -185,7 +185,7 @@ function switchRole() {
 }
 // Ẩn mục "Cài đặt" khỏi sidebar + cập nhật hiển thị vai trò hiện tại, nếu không phải Admin.
 // ── Phân quyền theo MỤC (menu): Admin chọn mục được xem cho từng tài khoản (users/{uid}.pages). Không đặt = theo vai trò.
-const PAGE_KEYS = [['dash','Tổng quan OT'],['dept','OT phòng ban'],['employees','Danh sách NV OT'],['compare','So sánh OT'],['late','Đi trễ'],['wlb','WLB'],['action','Action Plan'],['manpower','Nhân lực'],['pudelivery','PU Delivery'],['progress','Tiến độ dự án'],['interview','Tuyển dụng'],['report','Báo cáo'],['formula','Công thức tính']];
+const PAGE_KEYS = [['dash','Tổng quan OT'],['dept','OT phòng ban'],['employees','Danh sách NV OT'],['compare','So sánh OT'],['late','Late & Off-day'],['wlb','WLB'],['action','Action Plan'],['manpower','Nhân lực'],['pudelivery','PU Delivery'],['progress','Tiến độ dự án'],['interview','Tuyển dụng'],['report','Báo cáo'],['formula','Công thức tính']];
 function pageAllowed(p) {
   if (window.SITE_HN && !(window.HN_PAGES || []).includes(p)) return false;   // Hà Nội: chỉ OT + Đi trễ (+ Công thức, Hướng dẫn, Cài đặt)
   if (p === 'guide') return true;                     // Hướng dẫn: ai cũng xem được
@@ -2036,6 +2036,7 @@ function setActivePeriod(i) { activePeriod = i; renderDash(); }
 function renderDash() {
   if (dashTab === 'quarter' || dashTab === 'year') { pvRender('dash'); return; }
   pvLeave('dash');
+  if (typeof otAlertScan === 'function') setTimeout(() => otAlertScan(activeMK), 600);
   renderMonthChips();
   // Show/hide period chips based on tab
   document.getElementById('dashWeekBar').style.display = dashTab==='week' ? 'flex' : 'none';
@@ -2660,7 +2661,7 @@ function renderDashTable(totals, periods) {
     return `<tr>
       <td style="font-family:var(--font-mono);font-size:11px;${over?'color:#C0392B;font-weight:700':'color:var(--text2)'}">${t.staffCode||'—'}</td>
       <td style="${over?'font-weight:700;color:#C0392B':'font-weight:500'}">
-        <span style="cursor:pointer;text-decoration:underline dotted" title="Bấm để xem chi tiết OT theo ngày" onclick="toggleEmpOtDetailRow('${rowKey}','${detailMk}','${nameEsc}')">${t.name}</span>${over ? ' <span class="late-dot" title="Vượt 70h OT"></span>' : ''}
+        <span style="cursor:pointer;text-decoration:underline dotted" title="Bấm để xem chi tiết OT theo ngày" onclick="toggleEmpOtDetailRow('${rowKey}','${detailMk}','${nameEsc}')">${t.name}</span>${over ? ' <span class="late-dot" title="Vượt 70h OT"></span>' : (t.total > 45 ? ' <span class="late-dot y" title="Vượt 45h OT"></span>' : '')}
       </td>
       <td style="color:var(--text2)" title="${deptDisplay}">${deptDisplay}</td>
       <td style="color:var(--text2)">${fmtH(normal)}</td>

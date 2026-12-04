@@ -57,7 +57,7 @@ function pvRender(k) {
   const per = months.map(mk => {
     const has = !!DB[mk], names = namesOf(mk, dept);
     const tots = names.map(n => empTot(mk, n)), total = tots.reduce((a, b) => a + b, 0);
-    return { mk, has, n: names.length, total: Math.round(total * 60) / 60, over: tots.filter(t => t > 70).length, warn: tots.filter(t => t > 60 && t <= 70).length };
+    return { mk, has, n: names.length, total: Math.round(total * 60) / 60, over: tots.filter(t => t > 70).length, warn: tots.filter(t => t > 45 && t <= 70).length };
   });
   const have = per.filter(p => p.has);
   const sum = have.reduce((a, p) => a + p.total, 0), nvAll = new Set(); have.forEach(p => namesOf(p.mk, dept).forEach(n => nvAll.add(n)));
@@ -101,7 +101,7 @@ function pvRender(k) {
     <div class="grid2">
       <div class="card"><div class="card-title">${title}</div><div style="position:relative;width:100%;height:260px"><canvas id="pvCh_${k}_a"></canvas></div></div>
       <div class="card"><div class="card-title">Số NV vượt mức theo tháng <i style="font-weight:400;font-size:11px;color:var(--text3)">/ Employees over limit</i></div>
-        <div class="legend"><span><span class="ldot" style="background:#E8A33D"></span>Cảnh báo 60–70h</span><span><span class="ldot" style="background:#C0392B"></span>Vượt 70h</span></div>
+        <div class="legend"><span><span class="ldot" style="background:#E8A33D"></span>Cảnh báo 45–70h</span><span><span class="ldot" style="background:#C0392B"></span>Vượt 70h</span></div>
         <div style="position:relative;width:100%;height:240px"><canvas id="pvCh_${k}_b"></canvas></div></div>
     </div>
     <div class="card"><div class="card-title" style="margin-bottom:8px">${byEmp ? 'Chi tiết nhân viên' : 'Tổng hợp theo phòng ban'} — ${opts.find(o => o[0] === sel)?.[1] || ''}</div>
@@ -121,7 +121,7 @@ function pvRender(k) {
   }
   CH['pvCh_' + k + '_b'] = new Chart(document.getElementById('pvCh_' + k + '_b'), { type: 'bar',
     data: { labels, datasets: [
-      { label: 'Cảnh báo 60–70h', data: per.map(p => (p.has ? p.warn : null)), backgroundColor: '#E8A33D', borderWidth: 0, borderRadius: 2 },
+      { label: 'Cảnh báo 45–70h', data: per.map(p => (p.has ? p.warn : null)), backgroundColor: '#E8A33D', borderWidth: 0, borderRadius: 2 },
       { label: 'Vượt 70h', data: per.map(p => (p.has ? p.over : null)), backgroundColor: '#C0392B', borderWidth: 0, borderRadius: 2 }] },
     options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: ax.x, y: { ...ax.y, ticks: { font: { size: 10 }, stepSize: 1 } } } } });
 }

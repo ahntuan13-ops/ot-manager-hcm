@@ -32,8 +32,18 @@ function odStats(mk) {
       sundays.push(iso); hours += dayOtH(d[iso], q[iso]);
     });
     if (!sundays.length) return;
+    // Chủ nhật LIÊN TIẾP không có ngày nghỉ: 2 Chủ nhật cách đúng 7 ngày, cả 6 ngày ở giữa đều có giờ làm
+    const addD = (iso, n) => { const x = new Date(iso + 'T00:00:00'); x.setDate(x.getDate() + n); return isoDate(x); };
+    const linked = (a, b) => { if (addD(a, 7) !== b) return false; for (let i = 1; i <= 6; i++) if (!(d[addD(a, i)] > 0)) return false; return true; };
+    const warnSuns = []; let maxRun = 1, run = [sundays[0]]; const restPairs = [];
+    const close = () => { if (run.length >= 2) { warnSuns.push(...run); } maxRun = Math.max(maxRun, run.length); };
+    for (let i = 1; i < sundays.length; i++) {
+      if (addD(sundays[i - 1], 7) === sundays[i] && !linked(sundays[i - 1], sundays[i])) restPairs.push([sundays[i - 1], sundays[i]]);
+      if (linked(sundays[i - 1], sundays[i])) run.push(sundays[i]); else { close(); run = [sundays[i]]; }
+    }
+    close();
     const code = e.staffCode || e.code || '';
-    out.push({ name, code, dept: e.dept || '', proj: odProjOf(code, mk), sundays, hours });
+    out.push({ name, code, dept: e.dept || '', proj: odProjOf(code, mk), sundays, hours, warnSuns, maxRun, restPairs });
   });
   return out;
 }
@@ -74,41 +84,41 @@ function renderOffDay() {
   if (OD_MODE === 'quarter') {
     const months = keys.filter(k => odQuarterOf(k) === OD_Q);
     const byEmp = {};   // name → {code,dept,proj, perMonth:{mk:{n,hours}}}
-    months.forEach(mk => odStats(mk).forEach(r => { const o = byEmp[r.name] || (byEmp[r.name] = { r, per: {} }); o.per[mk] = { n: r.sundays.length, hours: r.hours }; o.r = r; }));
+    months.forEach(mk => odStats(mk).forEach(r => { const o = byEmp[r.name] || (byEmp[r.name] = { r, per: {} }); o.per[mk] = { n: r.maxRun, cnt: r.sundays.length, hours: r.hours }; o.r = r; }));
     const all = Object.values(byEmp);
     labels = months.map(mk => fmtMK(mk)); 
     s2 = months.map(mk => all.filter(o => o.per[mk] && o.per[mk].n >= OD_WARN).length);
     s1 = months.map((mk, i) => all.filter(o => o.per[mk]).length - s2[i]);
-    legend = ['Làm 1 Chủ nhật trong kỳ', 'Làm ≥ 2 Chủ nhật trong kỳ (cảnh báo)'];
+    legend = ['Có làm Chủ nhật (chưa liên tiếp)', '2 Chủ nhật liên tiếp, không nghỉ (cảnh báo)'];
     const warned = all.filter(o => Object.values(o.per).some(p => p.n >= OD_WARN));
     warned.forEach(o => addDept(o.r));
     rows = warned.map(o => {
-      const tot = Object.values(o.per).reduce((a, p) => a + p.n, 0), hrs = Object.values(o.per).reduce((a, p) => a + p.hours, 0);
+      const tot = Object.values(o.per).reduce((a, p) => a + p.cnt, 0), hrs = Object.values(o.per).reduce((a, p) => a + p.hours, 0);
       const wm = months.filter(mk => o.per[mk] && o.per[mk].n >= OD_WARN);
-      return { o, tot, hrs, wm, html: odRow(o.r, months.filter(mk => o.per[mk]).map(mk => `T${+mk.slice(5)}: ${o.per[mk].n} CN`), tot, hrs, wm.length >= 2 || Object.values(o.per).some(p => p.n >= OD_HIGH), `${wm.length} kỳ cảnh báo`), sort: wm.length * 100 + tot };
+      return { o, tot, hrs, wm, html: odRow(o.r, months.filter(mk => o.per[mk]).map(mk => `T${+mk.slice(5)}: ${o.per[mk].cnt} CN${o.per[mk].n >= 2 ? ' liên tiếp' : ''}`), tot, hrs, wm.length >= 2 || Object.values(o.per).some(p => p.n >= OD_HIGH), `${wm.length} kỳ cảnh báo`), sort: wm.length * 100 + tot };
     }).sort((a, b) => b.sort - a.sort);
-    kpi = { workers: all.length, warn: warned.length, trips: all.reduce((a, o) => a + Object.values(o.per).reduce((x, p) => x + p.n, 0), 0), hours: all.reduce((a, o) => a + Object.values(o.per).reduce((x, p) => x + p.hours, 0), 0), sub: odQuarterLabel(OD_Q) + ' · ' + months.length + ' kỳ công' };
-    tableTitle = `NV bị cảnh báo trong ${odQuarterLabel(OD_Q)} (≥ 2 Chủ nhật trong ít nhất 1 kỳ)`;
+    kpi = { workers: all.length, warn: warned.length, trips: all.reduce((a, o) => a + Object.values(o.per).reduce((x, p) => x + p.cnt, 0), 0), hours: all.reduce((a, o) => a + Object.values(o.per).reduce((x, p) => x + p.hours, 0), 0), sub: odQuarterLabel(OD_Q) + ' · ' + months.length + ' kỳ công' };
+    tableTitle = `NV bị cảnh báo trong ${odQuarterLabel(OD_Q)} (2 Chủ nhật liên tiếp không nghỉ, trong ít nhất 1 kỳ)`;
   } else {
-    const st = odStats(OD_MK), warned = st.filter(r => r.sundays.length >= OD_WARN);
+    const st = odStats(OD_MK), warned = st.filter(r => r.maxRun >= OD_WARN);
     warned.forEach(addDept);
-    rows = warned.map(r => ({ html: odRow(r, r.sundays.map(odFmtDM), r.sundays.length, r.hours, r.sundays.length >= OD_HIGH), sort: r.sundays.length * 1000 + r.hours }))
+    rows = warned.map(r => ({ html: odRow(r, r.warnSuns.map(odFmtDM), r.maxRun, r.hours, r.maxRun >= OD_HIGH), sort: r.maxRun * 1000 + r.hours }))
       .sort((a, b) => b.sort - a.sort);
     kpi = { workers: st.length, warn: warned.length, trips: st.reduce((a, r) => a + r.sundays.length, 0), hours: st.reduce((a, r) => a + r.hours, 0), sub: fmtMK(OD_MK) };
-    tableTitle = `NV làm ≥ 2 Chủ nhật trong kỳ ${fmtMK(OD_MK)}`;
+    tableTitle = `NV làm 2 Chủ nhật liên tiếp không có ngày nghỉ — kỳ ${fmtMK(OD_MK)}`;
     if (OD_MODE === 'week') {
       const suns = odSundaysOfCycle(OD_MK);
       labels = suns.map(odFmtDM);
-      legend = ['Lần đầu làm Chủ nhật trong kỳ', 'Đã là lần thứ ≥ 2 (cảnh báo)'];
+      legend = ['Làm Chủ nhật (chưa liên tiếp)', 'Chủ nhật nằm trong chuỗi liên tiếp (cảnh báo)'];
       suns.forEach((iso, i) => {
         let a = 0, b = 0;
-        st.forEach(r => { const idx = r.sundays.indexOf(iso); if (idx < 0) return; if (idx + 1 >= OD_WARN) b++; else a++; });
+        st.forEach(r => { if (r.sundays.indexOf(iso) < 0) return; if (r.warnSuns.includes(iso)) b++; else a++; });
         s1.push(a); s2.push(b);
       });
     } else {
       const upto = keys.filter(k => k <= OD_MK).slice(-6);
       labels = upto.map(mk => fmtMK(mk));
-      upto.forEach(mk => { const x = odStats(mk); const w = x.filter(r => r.sundays.length >= OD_WARN).length; s2.push(w); s1.push(x.length - w); });
+      upto.forEach(mk => { const x = odStats(mk); const w = x.filter(r => r.maxRun >= OD_WARN).length; s2.push(w); s1.push(x.length - w); });
     }
   }
   OD_LAST_ROWS = rows;
@@ -127,7 +137,7 @@ function renderOffDay() {
   </div>
   <div class="metrics">
     <div class="mc"><div class="ml">NV làm Chủ nhật<span class="nt-en"> / Worked Sundays</span></div><div class="mv">${kpi.workers}</div><div class="ms">${OD_ES(kpi.sub)}</div></div>
-    <div class="mc ${kpi.warn ? 'red' : 'green'}"><div class="ml">NV ≥ 2 Chủ nhật (cảnh báo)</div><div class="mv">${kpi.warn}</div><div class="ms">cần xem xét bố trí ngày nghỉ bù</div></div>
+    <div class="mc ${kpi.warn ? 'red' : 'green'}"><div class="ml">NV 2 CN liên tiếp, không nghỉ</div><div class="mv">${kpi.warn}</div><div class="ms">cần bố trí ngày nghỉ</div></div>
     <div class="mc amber"><div class="ml">Tổng lượt làm Chủ nhật</div><div class="mv">${kpi.trips}</div><div class="ms">1 lượt = 1 NV × 1 Chủ nhật</div></div>
     <div class="mc"><div class="ml">Tổng giờ làm Chủ nhật</div><div class="mv">${hrsTxt}</div><div class="ms">${kpi.trips ? 'TB ' + fmtH(kpi.hours / kpi.trips) + ' / lượt' : '—'}</div></div>
   </div>
@@ -141,9 +151,9 @@ function renderOffDay() {
   </div>
   <div class="card ac-top ac-red"><div class="card-title" style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><span><span class="od-dot"></span>${OD_ES(tableTitle)}</span>
       <button class="btn" onclick="odExport()" style="padding:6px 12px">⬇ Xuất Excel</button></div>
-    <div class="table-wrap"><table class="tbl"><thead><tr><th>Nhân viên</th><th>Phòng · Dự án</th><th>${OD_MODE === 'quarter' ? 'Chủ nhật theo kỳ' : 'Chủ nhật đã làm'}</th><th style="text-align:center">Số CN</th><th>Giờ làm CN</th><th>Trạng thái</th></tr></thead>
-      <tbody>${rows.length ? rows.map(r => r.html).join('') : '<tr><td colspan="6" style="text-align:center;padding:20px;color:var(--text2)">Không có NV nào làm từ 2 Chủ nhật trở lên 🎉</td></tr>'}</tbody></table></div>
-    <div style="font-size:11.5px;color:var(--text3);margin-top:10px">Quy tắc: NV có giờ làm &gt; 0 vào ≥ 2 Chủ nhật trong 1 kỳ công (16–15) bị cảnh báo; ≥ 3 Chủ nhật là cảnh báo cao. Chỉ để quản lý theo dõi — không tự trừ ngày nghỉ bù.</div></div>`;
+    <div class="table-wrap"><table class="tbl"><thead><tr><th>Nhân viên</th><th>Phòng · Dự án</th><th>${OD_MODE === 'quarter' ? 'Chủ nhật theo kỳ' : 'Chủ nhật liên tiếp'}</th><th style="text-align:center">Số CN</th><th>Giờ làm CN</th><th>Trạng thái</th></tr></thead>
+      <tbody>${rows.length ? rows.map(r => r.html).join('') : '<tr><td colspan="6" style="text-align:center;padding:20px;color:var(--text2)">Không có NV nào làm 2 Chủ nhật liên tiếp không nghỉ 🎉</td></tr>'}</tbody></table></div>
+    <div style="font-size:11.5px;color:var(--text3);margin-top:10px">Quy tắc: NV làm 2 Chủ nhật liên tiếp trong cùng kỳ công (16–15) và cả 6 ngày ở giữa đều có giờ làm (không có ngày nghỉ) thì bị cảnh báo; ≥ 3 Chủ nhật liên tiếp là cảnh báo cao. Nếu giữa 2 Chủ nhật có ngày nghỉ thì không cảnh báo. Chỉ để quản lý theo dõi.</div></div>`;
 
   killChart('cOffDay');
   const cv = document.getElementById('cOffDay'); if (!cv) return;
@@ -169,4 +179,22 @@ function odExport() {
     const ws = XLSX.utils.aoa_to_sheet(aoa), wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Off day CN');
     XLSX.writeFile(wb, `OffDay_ChuNhat_${OD_MODE === 'quarter' ? OD_Q : OD_MK}.xlsx`);
   } catch (e) { console.warn(e); if (typeof toast === 'function') toast('Không xuất được Excel: ' + e.message); }
+}
+
+// ═══ CẢNH BÁO TỰ ĐỘNG (chuông) — OT > 45h / > 70h và 2 Chủ nhật liên tiếp không nghỉ ═══
+// Mỗi NV · mỗi kỳ · mỗi mức chỉ báo 1 lần (kiểm tra id đã tồn tại để không báo lại khi tải lại trang). Dùng chung cho HCM và HN.
+function otAlertScan(mk) {
+  try {
+    if (!mk || !DB[mk] || typeof notify !== 'function' || typeof isManager !== 'function' || !isManager()) return;
+    if (!window.CLOUD_ON || mk !== Object.keys(DB).sort().pop()) return;   // chỉ kỳ công mới nhất
+    const me = notifMyId(), have = new Set(NOTIFS_DB.map(n => n.k));
+    const send = (k, ic, title, body) => { if (have.has(k)) return; have.add(k); notify('mgr', { type: 'alert', k, ic, title, body, mk }); };
+    const tots = getTotals(mk) || [];
+    tots.forEach(t => {
+      const id = t.staffCode || t.name;
+      if (t.total > 70) send(`otal70:${mk}:${id}`, '🔴', `${id} · ${t.name} vượt 70h OT (${fmtH(t.total)})`, `Kỳ ${fmtMK(mk)} · ${t.dept || ''}`);
+      else if (t.total > 45) send(`otal45:${mk}:${id}`, '🟡', `${id} · ${t.name} vượt 45h OT (${fmtH(t.total)})`, `Kỳ ${fmtMK(mk)} · ${t.dept || ''}`);
+    });
+    odStats(mk).filter(r => r.maxRun >= OD_WARN).forEach(r => send(`odal:${mk}:${r.code || r.name}`, '🔴', `${r.code || ''} · ${r.name} làm ${r.maxRun} Chủ nhật liên tiếp không nghỉ`, `${r.warnSuns.map(odFmtDM).join(', ')} · ${r.dept}${r.proj ? ' · ' + r.proj : ''}`));
+  } catch (e) { console.warn('otAlertScan', e); }
 }

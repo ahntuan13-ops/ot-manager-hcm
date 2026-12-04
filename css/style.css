@@ -1087,3 +1087,4 @@ body.prog-solo .topnav{display:none!important}
 .od-pill.lo{background:rgba(245,158,11,.15);color:#b45309}.od-pill.hi{background:rgba(224,69,90,.15);color:#c0392b}
 @media(max-width:900px){.od-grid{grid-template-columns:1fr!important}}
 @media(max-width:900px){.dd-grid{grid-template-columns:1fr!important}}
+.late-dot.y{background:#E8A33D}
