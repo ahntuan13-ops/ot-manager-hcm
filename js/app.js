@@ -1,7 +1,7 @@
 // ============================================================
 //  PHIÊN BẢN APP — chỉ cần đổi số này mỗi lần update (vd: '2026.2', '2026.3'...)
 // ============================================================
-const APP_VERSION = '2026.170';
+const APP_VERSION = '2026.171';
 // Cloud (Firebase) — cloud.js đăng ký hàm đẩy; các hàm save* gọi cloudTouch() để tự lưu.
 function cloudTouch() { if (window.CLOUD_ON && typeof window.cloudPush === 'function') window.cloudPush(); }
 
@@ -2377,7 +2377,7 @@ function renderDashDeptLineChart() {
   // OT phát sinh riêng mỗi tuần theo phòng ban (deltaTotal — cùng nguồn với phần còn lại của app)
   const weekly = allDepts.map(d => periods.map((p,pi) => {
     const t = getTotals(activeMK, d, pi).map(x=>x.deltaTotal);
-    return Math.round((t.length ? t.reduce((a,b)=>a+b,0) : 0)*60)/60;
+    return Math.round((t.length ? t.reduce((a,b)=>a+b,0) : 0)*100)/100;
   }));
   const bigIdx = allDepts.indexOf('HCM-EC');
   const others = allDepts.map((d,i)=>i).filter(i=>i!==bigIdx);
