@@ -15,7 +15,8 @@ function odProjOf(code, mk) {
   try {
     if (!code || typeof projKeyForEmp !== 'function') return '';
     const k = projKeyForEmp(code, mk); if (!k) return '';
-    return projShort(k.split('::')[1] || '');
+    const pr = k.split('::')[1] || '';
+    return pr.startsWith('__') ? '' : projShort(pr);   // __DEPT_ALL__, __SED_ALL__… là khoá nội bộ, không phải dự án
   } catch (e) { return ''; }
 }
 
