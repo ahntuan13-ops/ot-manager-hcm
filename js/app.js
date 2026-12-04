@@ -1,7 +1,7 @@
 // ============================================================
 //  PHIÊN BẢN APP — chỉ cần đổi số này mỗi lần update (vd: '2026.2', '2026.3'...)
 // ============================================================
-const APP_VERSION = '2026.169';
+const APP_VERSION = '2026.170';
 // Cloud (Firebase) — cloud.js đăng ký hàm đẩy; các hàm save* gọi cloudTouch() để tự lưu.
 function cloudTouch() { if (window.CLOUD_ON && typeof window.cloudPush === 'function') window.cloudPush(); }
 
@@ -1198,9 +1198,12 @@ function setLateTab(tab) {
   document.getElementById('lateTabMonth').classList.toggle('active', tab==='month');
   document.getElementById('lateTabQuarter').classList.toggle('active', tab==='quarter');
   document.getElementById('lateTabYear').classList.toggle('active', tab==='year');
+  document.getElementById('lateTabOff').classList.toggle('active', tab==='off');
+  document.getElementById('late-off').style.display = tab==='off' ? 'block' : 'none';
   document.getElementById('late-week').style.display    = tab==='week'    ? 'block' : 'none';
   document.getElementById('late-month').style.display   = tab==='month'   ? 'block' : 'none';
   document.getElementById('late-quarter').style.display = (tab==='quarter'||tab==='year') ? 'block' : 'none';
+  if (tab === 'off') { if (typeof renderOffDay === 'function') renderOffDay(); scheduleChartResize(); return; }
   if (tab === 'quarter' || tab === 'year') periodRun(tab, 'late-quarter', renderLateQuarter);
   else if (tab === 'week') renderLateWeek();
   else renderLate();
@@ -1295,7 +1298,7 @@ function goSub(p) {
   if (p === 'dash')    renderDash();
   if (p === 'dept')    renderDept();
   if (p === 'compare') renderCompare();
-  if (p === 'late')    { if (lateTab === 'quarter' || lateTab === 'year') periodRun(lateTab, 'late-quarter', renderLateQuarter); else if (lateTab === 'week') renderLateWeek(); else renderLate(); }
+  if (p === 'late')    { if (lateTab === 'off') renderOffDay(); else if (lateTab === 'quarter' || lateTab === 'year') periodRun(lateTab, 'late-quarter', renderLateQuarter); else if (lateTab === 'week') renderLateWeek(); else renderLate(); }
   if (p === 'wlb')     { renderWlbSummary(); renderWlb(); }
   // Lưới an toàn cuối cùng: dù render function ở trên có tính đúng kích thước hay không, ép TẤT
   // CẢ chart hiện có đo lại kích thước thật ngay khi trang này đã thực sự hiện ra trên màn hình.
@@ -2362,62 +2365,40 @@ function renderDashWarnList(totals) {
 // Biểu đồ line lên xuống: Tổng OT của từng phòng ban PHÁT SINH MỖI TUẦN (không luỹ kế)
 // — để thấy rõ tuần nào tăng, tuần nào giảm, theo từng phòng ban trong tháng đang chọn.
 function renderDashDeptLineChart() {
-  killChart('cDashDeptLine');
+  killChart('cDashDeptLine'); killChart('cDashDeptLineBig');
   if (!activeMK || !DB[activeMK]) return;
   const periods = buildPeriods(activeMK);
   if (!periods.length) return;
   const allDepts = getAllDepts();
-  const shortLabels = periods.map(p => `W${p.weekNum}`);
-
+  const WK = ['#2D6CDF','#7B5EA7','#17a673','#e0455a','#0e9bb8','#d6559b'];
+  const wkLabels = periods.map(p => `W${p.weekNum}`);
   document.getElementById('dashDeptLineLeg').innerHTML =
-    allDepts.map((d,i)=>`<span><span class="ldot" style="background:${DEPT_COLORS[i%DEPT_COLORS.length]}"></span>${d}</span>`).join('');
-
-  // Tổng OT PHÁT SINH RIÊNG mỗi tuần, theo phòng ban — dùng ĐÚNG field deltaTotal có sẵn trong
-  // getTotals() (đã tính đúng, dùng chung khắp app) thay vì tự tính lại (cum[i]-cum[i-1]) ở đây,
-  // để tránh 2 nơi tính ra 2 kết quả khác nhau cho cùng 1 tuần.
-  const weeklyByDept = allDepts.map(d => periods.map((p,pi) => {
-    const tots = getTotals(activeMK, d, pi).map(t=>t.deltaTotal);
-    return Math.round((tots.length ? tots.reduce((a,b)=>a+b,0) : 0)*60)/60;
+    periods.map((p,i)=>`<span><span class="ldot" style="background:${WK[i%WK.length]}"></span>${wkLabels[i]}${p.label?' · '+p.label:''}</span>`).join('');
+  // OT phát sinh riêng mỗi tuần theo phòng ban (deltaTotal — cùng nguồn với phần còn lại của app)
+  const weekly = allDepts.map(d => periods.map((p,pi) => {
+    const t = getTotals(activeMK, d, pi).map(x=>x.deltaTotal);
+    return Math.round((t.length ? t.reduce((a,b)=>a+b,0) : 0)*60)/60;
   }));
-
+  const bigIdx = allDepts.indexOf('HCM-EC');
+  const others = allDepts.map((d,i)=>i).filter(i=>i!==bigIdx);
+  const grid = 'rgba(128,128,128,0.12)';
+  const lbl = { barValueLabels:{ on:true } };
+  const tip = { legend:{display:false}, tooltip:{ callbacks:{ title:i=>i[0].dataset.label, label:c=>` ${fmtH(c.raw)} (tuần này)` } }, ...lbl };
+  const ds = (idxs) => periods.map((p,pi)=>({
+    label: `W${p.weekNum}` + (p.label ? ' · '+p.label : ''), data: idxs.map(i=>weekly[i][pi]),
+    backgroundColor: WK[pi%WK.length], borderRadius:4, maxBarThickness:34 }));
+  if (bigIdx >= 0) {
+    document.getElementById('dashDeptBigTitle').textContent = 'S-PROJECT (h)';
+    CH['cDashDeptLineBig'] = new Chart(document.getElementById('cDashDeptLineBig'), {
+      type:'bar', data:{ labels: wkLabels, datasets:[{ label:'S-PROJECT', data: weekly[bigIdx], backgroundColor: wkLabels.map((_,i)=>WK[i%WK.length]), borderRadius:5, maxBarThickness:46 }] },
+      options:{ responsive:true, maintainAspectRatio:false, plugins:{ legend:{display:false}, tooltip:{callbacks:{ title:i=>periods[i[0].dataIndex]?.label||'', label:c=>` ${fmtH(c.raw)} (tuần này)` }}, ...lbl },
+        scales:{ x:{grid:{display:false}}, y:{beginAtZero:true, grace:'12%', grid:{color:grid}, ticks:{font:{size:10}}} } }
+    });
+  }
   CH['cDashDeptLine'] = new Chart(document.getElementById('cDashDeptLine'), {
-    type:'line',
-    data:{ labels: shortLabels, datasets: allDepts.map((d,i) => {
-      const isBig = d === 'HCM-EC';
-      return {
-        label: d,
-        data: weeklyByDept[i],
-        borderColor: DEPT_COLORS[i%DEPT_COLORS.length], backgroundColor:'transparent',
-        tension:.35, borderWidth: isBig?2.5:2, pointRadius: isBig?5:4, pointHoverRadius:7, spanGaps:true,
-        yAxisID: isBig ? 'yBig' : 'ySmall'
-      };
-    }) },
-    options:{ responsive:true, maintainAspectRatio:false,
-      plugins:{ legend:{display:false},
-        tooltip:{ callbacks:{
-          title: items => periods[items[0].dataIndex]?.label || '',
-          label:c=>` ${c.dataset.label}: ${fmtH(c.raw)} (tuần này)`
-        } } },
-      // Tách 2 trục: HCM-EC (số rất lớn, hàng nghìn h) dùng trục trái riêng; các phòng ban còn lại
-      // (số nhỏ hơn nhiều — hàng chục/trăm h) dùng trục phải riêng với thang PHÓNG TO theo đúng dữ
-      // liệu của nhóm này — tránh bị HCM-EC kéo giãn thang chung khiến các đường nhỏ dồn cục ở đáy,
-      // nhìn không rõ và số bị chồng lên nhau.
-      scales: (() => {
-        const bigMax = Math.max(10, ...weeklyByDept.filter((_,i)=>allDepts[i]==='HCM-EC').flat(), 0) * 1.15;
-        const smallVals = weeklyByDept.filter((_,i)=>allDepts[i]!=='HCM-EC').flat();
-        const smallMax = Math.max(10, ...smallVals, 0) * 1.2;
-        return {
-          x:{ grid:{display:false}, ticks:{font:{size:11}} },
-          yBig:{ grid:{color:'rgba(128,128,128,0.12)'}, ticks:{font:{size:10}}, position:'left', min:0, max: bigMax,
-                 title:{display:true, text:'HCM-EC (h)', font:{size:10},
-                   color: DEPT_COLORS[allDepts.indexOf('HCM-EC')%DEPT_COLORS.length] || '#2D6CDF' } },
-          ySmall:{ type:'logarithmic', grid:{display:false}, position:'right', min:1, max: Math.ceil(smallMax),
-                 ticks:{font:{size:10}, callback:v=>[1,5,10,25,50,100,250,500,1000,2500].includes(v)?v:null},
-                 title:{display:true, text:'Các phòng ban khác (h) / Other depts (h)', font:{size:10},
-                   color: getComputedStyle(document.documentElement).getPropertyValue('--text2').trim() || '#6B7280' } }
-        };
-      })()
-    }
+    type:'bar', data:{ labels: others.map(i=>allDepts[i]), datasets: ds(others) },
+    options:{ responsive:true, maintainAspectRatio:false, plugins:tip,
+      scales:{ x:{grid:{display:false}, ticks:{font:{size:11}}}, y:{beginAtZero:true, grace:'12%', grid:{color:grid}, ticks:{font:{size:10}}} } }
   });
 }
 
@@ -7332,6 +7313,7 @@ function renderLateWeek() {
 function rebuildLateUI() {
   syncHnLateDepts();
   updateLateSelects();
+  if (lateTab === 'off') { renderOffDay(); return; }
   if (lateTab === 'quarter' || lateTab === 'year') periodRun(lateTab, 'late-quarter', renderLateQuarter);
   else if (lateTab === 'week') renderLateWeek();
   else renderLate();
