@@ -61,12 +61,13 @@ function odSetMK(v) { OD_MK = v; renderOffDay(); }
 function odSetQ(v) { OD_Q = v; renderOffDay(); }
 
 function odLevel(n) { return n >= OD_HIGH ? 'high' : 'warn'; }
-function odRow(r, chips, count, hours, high, note) {
-  return `<tr><td><span class="od-dot"></span><strong>${OD_ES(r.code)}</strong> · ${OD_ES(r.name)}</td>
+function odRow(r, chips, count, hours, high, note, mk) {
+  const rid = 'odd_' + (r.code || r.name).replace(/[^a-zA-Z0-9]/g, '_') + '_' + (mk || '').replace('-', '');
+  return `<tr style="cursor:pointer" title="Bấm để xem giờ vào/ra từng ngày" onclick="odToggle('${rid}','${mk || ''}','${OD_ES(r.name).replace(/'/g, "\\'")}')"><td><span class="od-dot"></span><strong>${OD_ES(r.code)}</strong> · ${OD_ES(r.name)}</td>
     <td>${OD_ES(r.dept)}${r.proj ? ' · ' + OD_ES(r.proj) : ''}</td>
     <td>${chips.map(c => `<span class="od-chip">${OD_ES(c)}</span>`).join('')}</td>
     <td style="text-align:center"><strong>${count}</strong></td><td>${fmtH(hours)}</td>
-    <td><span class="od-pill ${high ? 'hi' : 'lo'}">${high ? 'Cảnh báo cao' : 'Cảnh báo'}</span>${note ? `<div style="font-size:10.5px;color:var(--text3);margin-top:2px">${note}</div>` : ''}</td></tr>`;
+    <td><span class="od-pill ${high ? 'hi' : 'lo'}">${high ? 'Cảnh báo cao' : 'Cảnh báo'}</span>${note ? `<div style="font-size:10.5px;color:var(--text3);margin-top:2px">${note}</div>` : ''}</td></tr><tr id="${rid}" style="display:none"><td colspan="6" style="background:var(--bg2)"></td></tr>`;
 }
 
 let OD_LAST_ROWS = [];
@@ -96,14 +97,14 @@ function renderOffDay() {
     rows = warned.map(o => {
       const tot = Object.values(o.per).reduce((a, p) => a + p.cnt, 0), hrs = Object.values(o.per).reduce((a, p) => a + p.hours, 0);
       const wm = months.filter(mk => o.per[mk] && o.per[mk].n >= OD_WARN);
-      return { o, tot, hrs, wm, html: odRow(o.r, months.filter(mk => o.per[mk]).map(mk => `T${+mk.slice(5)}: ${o.per[mk].cnt} CN${o.per[mk].n >= 2 ? ' liên tiếp' : ''}`), tot, hrs, wm.length >= 2 || Object.values(o.per).some(p => p.n >= OD_HIGH), `${wm.length} kỳ cảnh báo`), sort: wm.length * 100 + tot };
+      return { o, tot, hrs, wm, html: odRow(o.r, months.filter(mk => o.per[mk]).map(mk => `T${+mk.slice(5)}: ${o.per[mk].cnt} CN${o.per[mk].n >= 2 ? ' liên tiếp' : ''}`), tot, hrs, wm.length >= 2 || Object.values(o.per).some(p => p.n >= OD_HIGH), `${wm.length} kỳ cảnh báo`, wm[wm.length - 1]), sort: wm.length * 100 + tot };
     }).sort((a, b) => b.sort - a.sort);
     kpi = { workers: all.length, warn: warned.length, trips: all.reduce((a, o) => a + Object.values(o.per).reduce((x, p) => x + p.cnt, 0), 0), hours: all.reduce((a, o) => a + Object.values(o.per).reduce((x, p) => x + p.hours, 0), 0), sub: odQuarterLabel(OD_Q) + ' · ' + months.length + ' kỳ công' };
     tableTitle = `NV bị cảnh báo trong ${odQuarterLabel(OD_Q)} (2 Chủ nhật liên tiếp không nghỉ, trong ít nhất 1 kỳ)`;
   } else {
     const st = odStats(OD_MK), warned = st.filter(r => r.maxRun >= OD_WARN);
     warned.forEach(addDept);
-    rows = warned.map(r => ({ html: odRow(r, r.warnSuns.map(odFmtDM), r.maxRun, r.hours, r.maxRun >= OD_HIGH), sort: r.maxRun * 1000 + r.hours }))
+    rows = warned.map(r => ({ html: odRow(r, r.warnSuns.map(odFmtDM), r.maxRun, r.hours, r.maxRun >= OD_HIGH, '', OD_MK), sort: r.maxRun * 1000 + r.hours }))
       .sort((a, b) => b.sort - a.sort);
     kpi = { workers: st.length, warn: warned.length, trips: st.reduce((a, r) => a + r.sundays.length, 0), hours: st.reduce((a, r) => a + r.hours, 0), sub: fmtMK(OD_MK) };
     tableTitle = `NV làm 2 Chủ nhật liên tiếp không có ngày nghỉ — kỳ ${fmtMK(OD_MK)}`;
@@ -174,7 +175,7 @@ function odExport() {
     const aoa = [head];
     OD_LAST_ROWS.forEach(r => {
       const tmp = document.createElement('table'); tmp.innerHTML = '<tbody>' + r.html + '</tbody>';
-      const td = [...tmp.querySelectorAll('td')].map(x => x.textContent.replace(/\s+/g, ' ').trim());
+      const td = [...tmp.querySelector('tr').querySelectorAll('td')].map(x => x.textContent.replace(/\s+/g, ' ').trim());
       const first = td[0].split(' · '); aoa.push([first[0], first.slice(1).join(' · '), td[1].split(' · ')[0], td[1].split(' · ').slice(1).join(' · '), td[2] + ' | ' + td[3], td[4], td[5]]);
     });
     const ws = XLSX.utils.aoa_to_sheet(aoa), wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Off day CN');
@@ -198,4 +199,21 @@ function otAlertScan(mk) {
     });
     odStats(mk).filter(r => r.maxRun >= OD_WARN).forEach(r => send(`odal:${mk}:${r.code || r.name}`, '🔴', `${r.code || ''} · ${r.name} làm ${r.maxRun} Chủ nhật liên tiếp không nghỉ`, `${r.warnSuns.map(odFmtDM).join(', ')} · ${r.dept}${r.proj ? ' · ' + r.proj : ''}`));
   } catch (e) { console.warn('otAlertScan', e); }
+}
+
+// Chi tiết từng ngày (giờ vào/ra GỐC từ file chấm công) của chuỗi Chủ nhật liên tiếp — để quản lý đối chiếu ngay trên bảng
+function odToggle(rid, mk, name) {
+  const tr = document.getElementById(rid); if (!tr) return;
+  const show = tr.style.display === 'none'; tr.style.display = show ? 'table-row' : 'none'; if (!show) return;
+  const e = (DB[mk] && DB[mk].employees[name]) || null, td = tr.firstElementChild;
+  if (!e) { td.innerHTML = 'Không có dữ liệu.'; return; }
+  const st = odStats(mk).find(r => r.name === name); if (!st || !st.warnSuns.length) { td.innerHTML = 'Không có chuỗi Chủ nhật liên tiếp.'; return; }
+  const a = st.warnSuns[0], z = st.warnSuns[st.warnSuns.length - 1], rows = [];
+  for (let d = new Date(a + 'T00:00:00'); isoDate(d) <= z; d.setDate(d.getDate() + 1)) {
+    const iso = isoDate(d), dow = d.getDay(), io = (e.io || {})[iso], [i, o] = io ? io.split('-') : ['', ''];
+    const t = v => v === '' || v == null ? '—' : (typeof hmStr === 'function' ? hmStr(+v) : v);
+    rows.push(`<tr${dow === 0 ? ' style="background:rgba(224,69,90,.08);font-weight:600"' : ''}><td>${odFmtDM(iso)}</td><td>${typeof DOW_VI !== 'undefined' ? DOW_VI[dow] : dow}</td><td>${t(i)}</td><td>${t(o)}</td><td>${(e.days || {})[iso] ? fmtH(e.days[iso]) : '—'}</td></tr>`);
+  }
+  td.innerHTML = `<div style="padding:6px 4px"><div style="font-size:12px;color:var(--text2);margin-bottom:6px">Giờ vào/ra gốc trong file chấm công (dòng đỏ = Chủ nhật). Nếu số liệu này sai so với thực tế thì lỗi nằm ở file chấm công, không phải ở app.</div>
+    <table style="font-size:12px"><thead><tr><th>Ngày</th><th>Thứ</th><th>Giờ vào</th><th>Giờ ra</th><th>Giờ làm</th></tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
 }
